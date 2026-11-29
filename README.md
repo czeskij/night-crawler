@@ -1,0 +1,66 @@
+# Nocne Miasto: prototyp
+
+Prototyp eksploracji miasta w Godocie 4.3: widok izometryczny 3D, czas rzeczywisty, noc i deszcz.
+Wszystko powstaje proceduralnie z kodu, bez żadnych zewnętrznych assetów.
+
+## Uruchomienie
+
+1. Zainstaluj **Godot 4.3** lub nowszy (wersja standardowa, nie .NET).
+2. W Project Managerze wybierz **Import**, wskaż `project.godot` i naciśnij **F5**.
+
+Projekt używa renderera **Forward+**, bo potrzebuje odbić SSR, mgły wolumetrycznej i parametrów
+per instancja w shaderze. Na słabszym GPU wyłącz mgłę wolumetryczną klawiszem **V**.
+
+## Sterowanie
+
+| Klawisz | Akcja |
+|---|---|
+| LPM | idź w kliknięte miejsce (przytrzymanie prowadzi postać za kursorem) |
+| WASD / strzałki | ruch bezpośredni względem kamery |
+| Shift | bieg |
+| Q / E | obrót kamery o 45° |
+| Kółko myszy | przybliżenie i oddalenie |
+| F | latarka |
+| V | mgła wolumetryczna wł./wył. |
+| H / F1 | pomoc |
+| F11 | pełny ekran |
+| Esc | wyjście |
+
+## Co jest w środku
+
+- **Kamera** (`scripts/camera_rig.gd`): perspektywa o wąskim kącie widzenia pod kątem 50°.
+  Wygląda prawie jak rzut izometryczny, ale dobrze współpracuje z odbiciami i mgłą.
+- **Ruch** (`scripts/player.gd`): `NavigationAgent3D` z siatką nawigacji wypiekaną przy starcie
+  z kolizji budynków, latarni, aut i drzew. Wypiekanie zajmuje około 0,3 s.
+- **Wycinanie budynków** (`shaders/building.gdshader`): budynek, który zasłania gracza,
+  dostaje dziurę z ditheringu. Pozycja gracza trafia do shadera przez globalny uniform
+  `player_position`.
+- **Fasady**: okna, witryny, zasłony i migoczące telewizory generuje shader na podstawie
+  ziarna (`seed`) każdego budynku, bez tekstur.
+- **Mokra nawierzchnia** (`shaders/wet_surface.gdshader`): kałuże z szumu (gładkie, więc
+  odbijają światło przez SSR) oraz animowane kręgi od kropli.
+- **Pogoda** (`scripts/weather.gd`): deszcz i rozbryzgi jako cząsteczki GPU podążające za
+  graczem, losowe błyskawice i generowany na żywo szum deszczu z grzmotami
+  (`AudioStreamGenerator`).
+- **Miasto** (`scripts/city_generator.gd`): siatka 5×5 kwartałów do chodzenia i pierścień
+  kwartałów dekoracyjnych dookoła. W środku są latarnie sodowe i LED (część zepsuta i migocze),
+  neony z napisami, samochody, które jeżdżą i zatrzymują się przed pieszymi, zaparkowane auta,
+  skwery, parkingi oraz studzienki z parą.
+- **Przechodnie** (`scripts/npc.gd`): wędrują między losowymi punktami siatki nawigacji.
+
+## Co łatwo zmienić
+
+- `CITY_SEED` w `scripts/main.gd` daje inne miasto.
+- `N`, `BLOCK` i `STREET` na górze `scripts/city_generator.gd` ustalają wielkość miasta.
+- `NEON_TEXTS` i `NEON_COLORS` to napisy i kolory neonów.
+- `PITCH` w `scripts/camera_rig.gd` to kąt kamery.
+
+## Pomysły na kolejne kroki
+
+- Prawdziwe modele postaci z animacjami (np. Mixamo) zamiast proceduralnych sylwetek.
+- Wnętrza: wejścia do budynków, przy których dach znika w całości.
+- Kafelkowy edytor dzielnic zamiast losowej siatki.
+- Interakcje: rozmowy z przechodniami, przedmioty, drzwi.
+- Doczytywanie miasta kawałkami, jeśli świat ma być duży.
+
+![Ulica](docs/zrzut-ulica.png)
