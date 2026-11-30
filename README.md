@@ -29,6 +29,8 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 | Q / E | obrót kamery o 45° |
 | Kółko myszy | przybliżenie i oddalenie |
 | F | latarka |
+| 1 / 2 / 3 | broń w lewej ręce: miecz / pistolet / różdżka |
+| U | kolor parasola (zapisywany) |
 | V | mgła wolumetryczna wł./wył. |
 | P | ograniczona paleta kolorów wł./wył. |
 | H / F1 | pomoc |
@@ -39,6 +41,10 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 
 - **Kamera** (`scripts/camera_rig.gd`): perspektywa o wąskim kącie widzenia pod kątem 50°.
   Wygląda prawie jak rzut izometryczny, ale dobrze współpracuje z odbiciami i mgłą.
+- **Postać** (`scripts/figure.gd`): płaszcz z kapturem, twarzy nigdy nie widać spod parasola.
+  Nogi i ręce na zawiasach dają animację kroków, lewa ręka trzyma wybraną broń.
+  Kroki mają cichy, mokry dźwięk generowany przy starcie (`scripts/footsteps.gd`).
+  Kolor parasola i broń zapisują się w `user://settings.cfg`.
 - **Ruch** (`scripts/player.gd`): `NavigationAgent3D` z siatką nawigacji wypiekaną przy starcie
   z kolizji budynków, latarni, aut i drzew. Wypiekanie zajmuje około 0,3 s.
 - **Wycinanie budynków** (`shaders/building.gdshader`): budynek, który zasłania gracza,

@@ -1,16 +1,40 @@
 ## Postać gracza: ruch kliknięciem (NavigationAgent3D) albo WASD względem kamery.
+## Postać w płaszczu z kapturem, twarz zawsze ukryta pod parasolem; w lewej ręce broń.
+## Kolor parasola (jedyna personalizacja) i wybrana broń zapisują się w user://settings.cfg.
 extends CharacterBody3D
 
 const Figure = preload("res://scripts/figure.gd")
+const Footsteps = preload("res://scripts/footsteps.gd")
+const SETTINGS_PATH := "user://settings.cfg"
 
-@export var walk_speed := 4.2
-@export var run_multiplier := 1.8
+const UMBRELLA_COLORS := [
+	["bordowy", Color(0.55, 0.04, 0.07)],
+	["czarny", Color(0.03, 0.03, 0.035)],
+	["neonowy róż", Color(0.85, 0.1, 0.45)],
+	["cyjan", Color(0.05, 0.6, 0.75)],
+	["żółty", Color(0.85, 0.65, 0.08)],
+	["butelkowa zieleń", Color(0.04, 0.32, 0.18)],
+	["fiolet", Color(0.3, 0.15, 0.7)],
+	["biały", Color(0.8, 0.82, 0.86)],
+]
+
+signal avatar_changed(message: String)
+
+@export var walk_speed := 3.0
+@export var run_multiplier := 2.2
 
 var agent: NavigationAgent3D
 var visual: Node3D
 var flashlight: SpotLight3D
+var footsteps: Node
+## kamera z widoku pikselowego (żyje w SubViewporcie, więc nie ma jej w get_viewport())
+var camera: Camera3D
+var rim: OmniLight3D
+var umbrella_index := 0
+var weapon: int = Figure.Weapon.SWORD
 var _has_target := false
 var _phase := 0.0
+var _step := 0
 
 
 func _ready() -> void:
@@ -26,8 +50,12 @@ func _ready() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 
-	visual = Figure.build(Color(0.32, 0.25, 0.17), Color(0.55, 0.04, 0.07), true)
+	_load_settings()
+	visual = Figure.build(Color(0.16, 0.15, 0.17), UMBRELLA_COLORS[umbrella_index][1], false, true)
 	add_child(visual)
+	Figure.set_weapon(visual, weapon)
+	footsteps = Footsteps.new()
+	add_child(footsteps)
 
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 0.6
@@ -38,11 +66,12 @@ func _ready() -> void:
 	add_child(agent)
 
 	# delikatne światło "postaciowe", żeby gracz był czytelny w ciemnych zaułkach
-	var rim := OmniLight3D.new()
-	rim.position = Vector3(0, 2.8, 0.6)
+	# stoi od strony kamery, pod parasolem, żeby płaszcz i broń odcinały się od tła
+	rim = OmniLight3D.new()
+	rim.top_level = true
 	rim.light_color = Color(0.6, 0.7, 1.0)
-	rim.light_energy = 1.2
-	rim.omni_range = 5.0
+	rim.light_energy = 1.4
+	rim.omni_range = 4.0
 	rim.light_specular = 0.2
 	add_child(rim)
 
@@ -68,13 +97,43 @@ func toggle_flashlight() -> void:
 	flashlight.visible = not flashlight.visible
 
 
+func cycle_umbrella_color() -> void:
+	umbrella_index = (umbrella_index + 1) % UMBRELLA_COLORS.size()
+	Figure.set_umbrella_color(visual, UMBRELLA_COLORS[umbrella_index][1])
+	_save_settings()
+	avatar_changed.emit("parasol: %s" % UMBRELLA_COLORS[umbrella_index][0])
+
+
+func select_weapon(kind: int) -> void:
+	weapon = kind
+	Figure.set_weapon(visual, weapon)
+	_save_settings()
+	avatar_changed.emit("broń: %s" % Figure.WEAPON_NAMES[weapon])
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	umbrella_index = clampi(int(cfg.get_value("avatar", "umbrella", 0)), 0, UMBRELLA_COLORS.size() - 1)
+	weapon = clampi(int(cfg.get_value("avatar", "weapon", weapon)), 0, Figure.Weapon.size() - 1)
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("avatar", "umbrella", umbrella_index)
+	cfg.set_value("avatar", "weapon", weapon)
+	cfg.save(SETTINGS_PATH)
+
+
 func _physics_process(delta: float) -> void:
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var dir := Vector3.ZERO
 
-	if input_dir.length() > 0.1:
+	if input_dir.length() > 0.1 and camera:
 		_has_target = false
-		var cam := get_viewport().get_camera_3d()
+		var cam := camera
 		var fwd := -cam.global_transform.basis.z
 		fwd.y = 0.0
 		fwd = fwd.normalized()
@@ -91,7 +150,8 @@ func _physics_process(delta: float) -> void:
 			if to_next.length() > 0.05:
 				dir = to_next.normalized()
 
-	var speed := walk_speed * (run_multiplier if Input.is_action_pressed("run") else 1.0)
+	var running := Input.is_action_pressed("run")
+	var speed := walk_speed * (run_multiplier if running else 1.0)
 	var target_vel := dir * speed
 	velocity.x = lerpf(velocity.x, target_vel.x, 1.0 - exp(-14.0 * delta))
 	velocity.z = lerpf(velocity.z, target_vel.z, 1.0 - exp(-14.0 * delta))
@@ -105,4 +165,13 @@ func _physics_process(delta: float) -> void:
 	if flat.length() > 0.3:
 		var yaw := atan2(-flat.x, -flat.y)
 		visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-12.0 * delta))
-	_phase = Figure.animate(visual, _phase, flat.length(), delta)
+	if camera:
+		var to_cam := camera.global_position - global_position
+		to_cam.y = 0.0
+		rim.global_position = global_position + to_cam.normalized() * 1.3 + Vector3(0, 1.5, 0)
+	_phase = Figure.animate(visual, _phase, flat.length(), delta, walk_speed, walk_speed * run_multiplier)
+	var step := Figure.step_index(_phase)
+	if step != _step:
+		_step = step
+		if is_on_floor():
+			footsteps.play(running and flat.length() > walk_speed * 1.2)

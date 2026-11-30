@@ -7,6 +7,7 @@ const CameraRig = preload("res://scripts/camera_rig.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Npc = preload("res://scripts/npc.gd")
 const PixelView = preload("res://scripts/pixel_view.gd")
+const Figure = preload("res://scripts/figure.gd")
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -20,6 +21,8 @@ var view: CanvasLayer
 var hud: Label
 var help: Label
 var marker_mat: StandardMaterial3D
+var _toast := ""
+var _toast_time := 0.0
 
 # tryb testowy: --shot=ścieżka.png --frames=N --walk=x,z
 var _shot_path := ""
@@ -48,6 +51,12 @@ func _ready() -> void:
 	player.position = city.player_spawn
 	player.add_to_group("walkers")
 	add_child(player)
+	player.connect("avatar_changed", func(msg: String) -> void:
+		_toast = msg
+		_toast_time = 2.0)
+	if has_meta("weapon"):
+		player.weapon = get_meta("weapon")
+		Figure.set_weapon(player.visual, player.weapon)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CITY_SEED + 1
@@ -73,6 +82,7 @@ func _ready() -> void:
 		rig.yaw_target = get_meta("yaw")
 		rig.rotation.y = get_meta("yaw")
 	rig.ground_clicked.connect(_on_ground_clicked)
+	player.camera = rig.camera
 
 	var weather := Weather.new()
 	weather.moon = moon
@@ -97,6 +107,12 @@ func _parse_args() -> void:
 			set_meta("dist", float(a.substr(7)))
 		elif a.begins_with("--yaw="):
 			set_meta("yaw", deg_to_rad(float(a.substr(6))))
+		elif a.begins_with("--seq="):
+			set_meta("seq", int(a.substr(6)))
+		elif a == "--run":
+			set_meta("run", true)
+		elif a.begins_with("--weapon="):
+			set_meta("weapon", int(a.substr(9)))
 		elif a.begins_with("--walk="):
 			var parts := a.substr(7).split(",")
 			set_meta("walk", Vector3(float(parts[0]), 0, float(parts[1])))
@@ -123,6 +139,10 @@ func _setup_input() -> void:
 	_add_key("toggle_help", [KEY_H, KEY_F1])
 	_add_key("toggle_fog", [KEY_V])
 	_add_key("toggle_palette", [KEY_P])
+	_add_key("umbrella_color", [KEY_U])
+	_add_key("weapon_1", [KEY_1])
+	_add_key("weapon_2", [KEY_2])
+	_add_key("weapon_3", [KEY_3])
 	_add_key("fullscreen", [KEY_F11])
 
 
@@ -206,7 +226,7 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
+	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 / 3 – miecz / pistolet / różdżka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
 	layer.add_child(help)
 
 
@@ -240,6 +260,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		help.visible = not help.visible
 	elif event.is_action_pressed("toggle_fog"):
 		env.volumetric_fog_enabled = not env.volumetric_fog_enabled
+	elif event.is_action_pressed("umbrella_color"):
+		player.cycle_umbrella_color()
+	elif event.is_action_pressed("weapon_1"):
+		player.select_weapon(Figure.Weapon.SWORD)
+	elif event.is_action_pressed("weapon_2"):
+		player.select_weapon(Figure.Weapon.PISTOL)
+	elif event.is_action_pressed("weapon_3"):
+		player.select_weapon(Figure.Weapon.WAND)
 	elif event.is_action_pressed("toggle_palette"):
 		view.palette_enabled = not view.palette_enabled
 	elif event.is_action_pressed("fullscreen"):
@@ -249,13 +277,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().quit()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_position", player.global_position + Vector3(0, 1.0, 0))
+	_toast_time -= delta
 	hud.text = "FPS %d" % Engine.get_frames_per_second()
+	if _toast_time > 0.0:
+		hud.text += "   ·   " + _toast
 
 	_frame += 1
 	if _frame == 30 and has_meta("walk"):
 		player.set_destination(get_meta("walk"))
+		if has_meta("run"):
+			Input.action_press("run")
+	# --seq=N: N kolejnych zrzutów co 3 klatki (podgląd cyklu animacji)
+	if _shot_path != "" and has_meta("seq"):
+		var i := _frame - maxi(_shot_frames, 5)
+		if i >= 0 and i % 3 == 0:
+			var path := _shot_path.replace(".png", "_%02d.png" % (i / 3))
+			get_viewport().get_texture().get_image().save_png(path)
+			if i / 3 >= int(get_meta("seq")) - 1:
+				get_tree().quit()
+		return
 	if _shot_path != "" and _frame == maxi(_shot_frames, 5):
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(_shot_path)
