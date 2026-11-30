@@ -7,6 +7,8 @@
 extends Node
 
 signal impact(strength: float)
+## cios dosięgnął przeciwnika (do zatrzymania klatki i wstrząsu)
+signal hit_landed(strength: float)
 
 const Figure = preload("res://scripts/figure.gd")
 
@@ -65,6 +67,13 @@ const MOVES := {
 	},
 }
 const COMBO_NEXT := {"slash1": "slash2", "slash2": "slash3"}
+## [obrażenia, odrzut, zasięg, połowa kąta łuku w stopniach]
+const DAMAGE := {
+	"slash1": [24.0, 4.0, 2.5, 80.0],
+	"slash2": [24.0, 5.0, 2.5, 95.0],
+	"slash3": [45.0, 12.0, 2.7, 85.0],
+	"spin": [30.0, 9.0, 3.1, 180.0],
+}
 
 var figure: Node3D  # visual gracza (figure.gd)
 var active: bool:
@@ -92,6 +101,7 @@ var _trail: Array = []  # [base, tip, czas]
 var _trail_mesh: ImmediateMesh
 var _audio: AudioStreamPlayer
 var _whooshes: Dictionary = {}
+var _hit: Array = []  # przeciwnicy trafieni bieżącym ciosem
 
 
 func _ready() -> void:
@@ -161,6 +171,7 @@ func _start(move: String, dir: Vector3) -> void:
 	_move = move
 	_t = 0.0
 	_queued = false
+	_hit.clear()
 	_whooshed = false
 	_impacted = false
 	dir.y = 0.0
@@ -233,7 +244,36 @@ func update(delta: float) -> void:
 	elif _weight > 0.0:
 		_apply(body, chest, arm, holder, leg_l, leg_r, loco, _pose, _weight, _last_combo != "spin")
 
+	_check_hits()
 	_draw_trail()
+
+
+## Każdy przeciwnik może oberwać tylko raz na cios, w czasie trwania śladu ostrza.
+func _check_hits() -> void:
+	if _move == "":
+		return
+	var m: Dictionary = MOVES[_move]
+	var u: float = _t / m.dur
+	if u < m.trail[0] or u > m.trail[1]:
+		return
+	var d: Array = DAMAGE[_move]
+	var origin := figure.global_position
+	var facing := Vector3(-sin(_yaw), 0, -cos(_yaw))
+	var landed := 0.0
+	for e in figure.get_tree().get_nodes_in_group("enemies"):
+		if e in _hit or not e.is_alive():
+			continue
+		var to: Vector3 = e.global_position - origin
+		to.y = 0.0
+		if to.length() > d[2]:
+			continue
+		if d[3] < 180.0 and rad_to_deg(facing.angle_to(to)) > d[3]:
+			continue
+		_hit.append(e)
+		e.hit(d[0], to, d[1])
+		landed = maxf(landed, d[0])
+	if landed > 0.0:
+		hit_landed.emit(landed / 45.0)
 
 
 func _sample(m: Dictionary, u: float) -> Array:

@@ -21,6 +21,14 @@ const UMBRELLA_COLORS := [
 ]
 
 signal avatar_changed(message: String)
+signal health_changed(hp: float, max_hp: float, damaged: bool)
+signal died
+signal respawned
+
+const MAX_HP := 100.0
+const RESPAWN_TIME := 2.5
+## po trafieniu krótka nietykalność, żeby kilku przeciwników nie zbiło gracza w jednej klatce
+const INVULN_TIME := 0.45
 
 @export var walk_speed := 3.0
 @export var run_multiplier := 2.2
@@ -36,6 +44,12 @@ var camera: Camera3D
 var rim: OmniLight3D
 var umbrella_index := 0
 var weapon: int = Figure.Weapon.SWORD
+var hp := MAX_HP
+var alive := true
+var spawn_point := Vector3.ZERO
+var _invuln := 0.0
+var _dead_t := 0.0
+var _knock := Vector3.ZERO
 var _has_target := false
 var _phase := 0.0
 var _step := 0
@@ -43,7 +57,8 @@ var _step := 0
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 8
+	spawn_point = position
 	floor_max_angle = deg_to_rad(50)
 
 	var shape := CollisionShape3D.new()
@@ -99,6 +114,8 @@ func _ready() -> void:
 
 
 func set_destination(p: Vector3) -> void:
+	if not alive:
+		return
 	agent.target_position = p
 	_has_target = true
 
@@ -123,6 +140,8 @@ func select_weapon(kind: int) -> void:
 
 ## Podstawowy atak w stronę punktu na ziemi: cięcie (combo) albo strzał.
 func attack_at(point) -> bool:
+	if not alive:
+		return true
 	match weapon:
 		Figure.Weapon.SWORD:
 			_has_target = false
@@ -137,6 +156,8 @@ func attack_at(point) -> bool:
 
 ## Umiejętność „Wir”.
 func skill_at(point) -> bool:
+	if not alive:
+		return true
 	if weapon != Figure.Weapon.SWORD:
 		return false
 	# Wir nie przerywa marszu: kręci się w kierunku ruchu albo w stronę kursora
@@ -150,6 +171,55 @@ func _dir_to(point) -> Vector3:
 	var d: Vector3 = point - global_position
 	d.y = 0.0
 	return d.normalized()
+
+
+## Obrażenia od przeciwnika (z kierunku `dir`, w którym leci cios).
+func take_damage(amount: float, dir: Vector3) -> void:
+	if not alive or _invuln > 0.0:
+		return
+	hp = maxf(hp - amount, 0.0)
+	_invuln = INVULN_TIME
+	dir.y = 0.0
+	_knock = dir.normalized() * 6.0
+	health_changed.emit(hp, MAX_HP, true)
+	if hp <= 0.0:
+		_die()
+
+
+func _die() -> void:
+	alive = false
+	_dead_t = 0.0
+	_has_target = false
+	died.emit()
+
+
+func _respawn() -> void:
+	alive = true
+	hp = MAX_HP
+	global_position = spawn_point
+	velocity = Vector3.ZERO
+	_knock = Vector3.ZERO
+	_invuln = 1.5
+	var body := visual.get_node("Body") as Node3D
+	body.rotation = Vector3.ZERO
+	body.position = Vector3.ZERO
+	health_changed.emit(hp, MAX_HP, false)
+	respawned.emit()
+
+
+## Upadek: postać przewraca się na plecy, parasol wypada z ręki.
+func _dead_process(delta: float) -> void:
+	_dead_t += delta
+	var body := visual.get_node("Body") as Node3D
+	var k := clampf(_dead_t / 0.5, 0.0, 1.0)
+	k = 1.0 - pow(1.0 - k, 3.0)
+	body.rotation.x = lerpf(0.0, 1.45, k)
+	body.position.y = lerpf(0.0, 0.25, k)
+	_knock *= exp(-6.0 * delta)
+	velocity = Vector3(_knock.x, -0.5, _knock.z)
+	move_and_slide()
+	if _dead_t > RESPAWN_TIME:
+		_respawn()
 
 
 func _load_settings() -> void:
@@ -169,6 +239,11 @@ func _save_settings() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not alive:
+		_dead_process(delta)
+		return
+	_invuln = maxf(_invuln - delta, 0.0)
+	_knock *= exp(-10.0 * delta)
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var dir := Vector3.ZERO
 
@@ -205,6 +280,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = lerpf(velocity.x, target_vel.x, 1.0 - exp(-14.0 * delta))
 		velocity.z = lerpf(velocity.z, target_vel.z, 1.0 - exp(-14.0 * delta))
+	velocity.x += _knock.x * delta * 10.0
+	velocity.z += _knock.z * delta * 10.0
 	if is_on_floor():
 		velocity.y = -0.5
 	else:

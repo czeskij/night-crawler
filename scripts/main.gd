@@ -8,6 +8,7 @@ const Weather = preload("res://scripts/weather.gd")
 const Npc = preload("res://scripts/npc.gd")
 const PixelView = preload("res://scripts/pixel_view.gd")
 const Figure = preload("res://scripts/figure.gd")
+const EnemyDirector = preload("res://scripts/enemy_director.gd")
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -21,6 +22,11 @@ var view: CanvasLayer
 var hud: Label
 var help: Label
 var marker_mat: StandardMaterial3D
+var director: Node3D
+var hp_fill: ColorRect
+var hp_back: ColorRect
+var vignette: ColorRect
+var _hitstop_until := 0
 var _toast := ""
 var _toast_time := 0.0
 
@@ -86,6 +92,14 @@ func _ready() -> void:
 			_show_toast("atak: wybierz miecz (1) albo pistolet (2)"))
 	player.combat.impact.connect(rig.shake)
 	player.gun.impact.connect(rig.shake)
+	player.combat.hit_landed.connect(_on_hit_landed)
+	player.gun.hit_landed.connect(_on_hit_landed)
+
+	director = EnemyDirector.new()
+	director.player = player
+	if has_meta("no_enemies"):
+		director.max_enemies = 0
+	add_child(director)
 
 	var weather := Weather.new()
 	weather.moon = moon
@@ -94,6 +108,9 @@ func _ready() -> void:
 	add_child(weather)
 
 	_setup_hud()
+	player.connect("health_changed", _on_health_changed)
+	player.connect("died", func() -> void: _show_toast("Cienie cię dopadły…"))
+	player.connect("respawned", func() -> void: _show_toast("wracasz na ulicę"))
 	marker_mat = StandardMaterial3D.new()
 	marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -112,9 +129,18 @@ func _parse_args() -> void:
 			set_meta("yaw", deg_to_rad(float(a.substr(6))))
 		elif a.begins_with("--seq="):
 			set_meta("seq", int(a.substr(6)))
+		elif a.begins_with("--seq-step="):
+			set_meta("seq_step", int(a.substr(11)))
 		elif a.begins_with("--combo="):
 			# zrzut w trakcie combo: klatki kliknięć oddzielone przecinkami, "s" = Wir
 			set_meta("combo", a.substr(8).split(","))
+		elif a.begins_with("--enemy-near="):
+			# przeciwnicy od razu obok gracza (do testów walki)
+			set_meta("enemy_near", int(a.substr(13)))
+		elif a == "--stats":
+			set_meta("stats", true)
+		elif a == "--no-enemies":
+			set_meta("no_enemies", true)
 		elif a == "--run":
 			set_meta("run", true)
 		elif a.begins_with("--weapon="):
@@ -149,7 +175,6 @@ func _setup_input() -> void:
 	_add_key("skill", [KEY_SPACE])
 	_add_key("weapon_1", [KEY_1])
 	_add_key("weapon_2", [KEY_2])
-	_add_key("weapon_3", [KEY_3])
 	_add_key("fullscreen", [KEY_F11])
 
 
@@ -233,8 +258,53 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (combo 3 cięć) / strzał\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 / 3 – miecz / pistolet / różdżka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
+	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (combo 3 cięć) / strzał\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 – miecz / pistolet\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
 	layer.add_child(help)
+
+	# pasek życia w lewym dolnym rogu
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	hp_back = ColorRect.new()
+	hp_back.color = Color(0.05, 0.05, 0.08, 0.8)
+	hp_back.anchor_top = 1.0
+	hp_back.anchor_bottom = 1.0
+	hp_back.offset_left = 8
+	hp_back.offset_right = 110
+	hp_back.offset_top = -14
+	hp_back.offset_bottom = -8
+	hp_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hp_back)
+	hp_fill = ColorRect.new()
+	hp_fill.color = Color(0.85, 0.12, 0.15)
+	hp_fill.position = Vector2(1, 1)
+	hp_fill.size = Vector2(100, 4)
+	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_back.add_child(hp_fill)
+	# czerwony błysk przy obrażeniach
+	vignette = ColorRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.color = Color(0.7, 0.0, 0.05, 0.0)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(vignette)
+
+
+func _on_health_changed(hp: float, max_hp: float, damaged: bool) -> void:
+	hp_fill.size.x = 100.0 * hp / max_hp
+	if damaged:
+		vignette.color.a = 0.35
+		var tw := vignette.create_tween()
+		tw.tween_property(vignette, "color:a", 0.0, 0.4)
+		rig.shake(0.6)
+
+
+## Trafienie przeciwnika: na ułamek sekundy zatrzymuje grę (hitstop), żeby cios „siadł”.
+func _on_hit_landed(strength: float) -> void:
+	rig.shake(0.25 + strength * 0.4)
+	# zegar systemowy, bo czas gry jest właśnie prawie zatrzymany
+	_hitstop_until = maxi(_hitstop_until, Time.get_ticks_msec() + int(30.0 + 40.0 * strength))
+	Engine.time_scale = 0.05
 
 
 func _show_toast(msg: String) -> void:
@@ -284,8 +354,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		player.select_weapon(Figure.Weapon.SWORD)
 	elif event.is_action_pressed("weapon_2"):
 		player.select_weapon(Figure.Weapon.PISTOL)
-	elif event.is_action_pressed("weapon_3"):
-		player.select_weapon(Figure.Weapon.WAND)
 	elif event.is_action_pressed("toggle_palette"):
 		view.palette_enabled = not view.palette_enabled
 	elif event.is_action_pressed("fullscreen"):
@@ -296,9 +364,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= _hitstop_until:
+		Engine.time_scale = 1.0
 	RenderingServer.global_shader_parameter_set("player_position", player.global_position + Vector3(0, 1.0, 0))
 	_toast_time -= delta
-	hud.text = "FPS %d" % Engine.get_frames_per_second()
+	hud.text = "FPS %d   ·   pokonane Cienie: %d" % [Engine.get_frames_per_second(), director.killed]
 	if player.weapon == Figure.Weapon.SWORD:
 		var cd: float = player.combat.spin_cooldown
 		hud.text += "   ·   Wir: " + ("gotowy" if cd <= 0.0 else "%.1f s" % cd)
@@ -310,19 +380,45 @@ func _process(delta: float) -> void:
 		player.set_destination(get_meta("walk"))
 		if has_meta("run"):
 			Input.action_press("run")
+	# --stats: co 5 s ilu Cieni jest blisko gracza
+	if has_meta("stats") and _frame % 500 == 0:
+		var near := 0
+		var mid := 0
+		var all := 0
+		for e in get_tree().get_nodes_in_group("enemies"):
+			all += 1
+			var d: float = e.global_position.distance_to(player.global_position)
+			if d < 15.0:
+				near += 1
+			elif d < 30.0:
+				mid += 1
+		print("t=%ds Cienie: <15 m %d, 15–30 m %d, razem %d, HP %d" % [_frame / 100, near, mid, all, player.hp])
+	if _frame == 20 and has_meta("enemy_near"):
+		for i in int(get_meta("enemy_near")):
+			var ang := TAU * i / maxf(get_meta("enemy_near"), 1.0)
+			var e: Node = director.spawn(player.global_position + Vector3(sin(ang), 0, -cos(ang)) * 4.5)
+			e.set("state", 1)  # od razu w pościgu
 	if has_meta("combo"):
 		for c in get_meta("combo"):
+			# w teście celujemy w najbliższego przeciwnika, jeśli jest
+			var aim = null
+			var best := 1e9
+			for e in get_tree().get_nodes_in_group("enemies"):
+				var d: float = e.global_position.distance_to(player.global_position)
+				if d < best:
+					best = d
+					aim = e.global_position
 			if c.begins_with("s") and _frame == int(c.substr(1)):
-				player.skill_at(null)
+				player.skill_at(aim)
 			elif c.is_valid_int() and _frame == int(c):
-				player.attack_at(null)
+				player.attack_at(aim)
 	# --seq=N: N kolejnych zrzutów co 3 klatki (podgląd cyklu animacji)
 	if _shot_path != "" and has_meta("seq"):
 		var i := _frame - maxi(_shot_frames, 5)
-		if i >= 0 and i % 3 == 0:
-			var path := _shot_path.replace(".png", "_%02d.png" % (i / 3))
+		if i >= 0 and i % int(get_meta("seq_step", 3)) == 0:
+			var path := _shot_path.replace(".png", "_%02d.png" % (i / int(get_meta("seq_step", 3))))
 			get_viewport().get_texture().get_image().save_png(path)
-			if i / 3 >= int(get_meta("seq")) - 1:
+			if i / int(get_meta("seq_step", 3)) >= int(get_meta("seq")) - 1:
 				get_tree().quit()
 		return
 	if _shot_path != "" and _frame == maxi(_shot_frames, 5):

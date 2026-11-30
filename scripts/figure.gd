@@ -1,5 +1,5 @@
 ## Prosta proceduralna sylwetka: płaszcz, nogi i ręce na zawiasach, opcjonalnie parasol,
-## kaptur zamiast twarzy i broń w wolnej (lewej) ręce.
+## kaptur zamiast twarzy i broń (miecz albo pistolet) w wolnej, lewej ręce.
 ## Postać patrzy w -Z; prawa ręka (+X) trzyma parasol, lewa (-X) broń.
 extends RefCounted
 
@@ -17,8 +17,8 @@ const UMBRELLA_ARM := 0.7
 ## środek czaszy parasola: nad głową, żeby z kamery nigdy nie było widać twarzy
 const CANOPY_POS := Vector3(0.03, 2.1, -0.04)
 
-enum Weapon { NONE, SWORD, PISTOL, WAND }
-const WEAPON_NAMES := ["brak", "miecz", "pistolet", "różdżka"]
+enum Weapon { NONE, SWORD, PISTOL }
+const WEAPON_NAMES := ["brak", "miecz", "pistolet"]
 
 
 static func mat(color: Color, rough := 0.5, metal := 0.0) -> StandardMaterial3D:
@@ -345,19 +345,6 @@ static func set_weapon(figure: Node3D, kind: int) -> void:
 			var gun := mat(Color(0.42, 0.44, 0.48), 0.35, 0.4)
 			_mesh(w, _box(Vector3(0.05, 0.14, 0.07)), dark, Vector3(0, -0.04, 0.02), Vector3(0.25, 0, 0))
 			_mesh(w, _box(Vector3(0.065, 0.08, 0.3)), gun, Vector3(0, 0.04, -0.09))
-		Weapon.WAND:
-			w.rotation.x = -0.35
-			_mesh(w, _cyl(0.012, 0.022, 0.44, 6), mat(Color(0.16, 0.09, 0.05), 0.5), Vector3(0, 0, -0.14), along)
-			var tip := SphereMesh.new()
-			tip.radius = 0.055
-			tip.height = 0.11
-			var glow := StandardMaterial3D.new()
-			glow.albedo_color = Color(0.5, 0.9, 1.0)
-			glow.emission_enabled = true
-			glow.emission = Color(0.45, 0.85, 1.0)
-			glow.emission_energy_multiplier = 9.0
-			var tip_mi := _mesh(w, tip, glow, Vector3(0, 0, -0.37))
-			tip_mi.name = "Tip"
 
 
 ## Animacja chodu i biegu. Zwraca nową fazę (pełny cykl 2*PI = dwa kroki).
@@ -424,6 +411,9 @@ static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 	body.position.y = lerpf(body.position.y, lerpf(bob_walk, bob_run, run_t) * on, k)
 
 	# ręce: wymach przeciwny do nóg; w biegu większy i z ręką wysuniętą do przodu
+	# (postać z meta "custom_arms" — np. Cień — ustawia ręce sama)
+	if figure.has_meta("custom_arms"):
+		return phase
 	var arm_amp := lerpf(lerpf(0.2, 0.45, walk_t), 0.85, run_t) * on
 	var arm_bias := 0.25 * run_t * on
 	var arm_l := chest.get_node("ArmL") as Node3D

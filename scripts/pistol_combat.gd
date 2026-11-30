@@ -5,6 +5,10 @@
 extends Node
 
 signal impact(strength: float)
+signal hit_landed(strength: float)
+
+const DAMAGE := 20.0
+const KNOCKBACK := 3.0
 
 ## przerwa między strzałami
 const FIRE_DELAY := 0.2
@@ -205,7 +209,10 @@ func _shoot() -> void:
 	var dir := Vector3(-sin(_yaw), 0, -cos(_yaw))
 
 	var space := figure.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * RANGE, 1 | 4)
+	# promień od środka postaci, nie od lufy: przeciwnik tuż obok ma lufę już w sobie,
+	# a promień startujący wewnątrz bryły by go nie trafił
+	var origin := Vector3(figure.global_position.x, muzzle.y, figure.global_position.z)
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * RANGE, 1 | 4 | 8)
 	var hit := space.intersect_ray(q)
 	var end: Vector3 = hit.position if hit else muzzle + dir * RANGE
 
@@ -217,7 +224,13 @@ func _shoot() -> void:
 	_flash_time = 0.0
 	_tracers.append([muzzle + dir * 0.25, end, _clock])
 	if hit:
-		_sparks(end, hit.normal)
+		var col: Object = hit.collider
+		if col and col.is_in_group("enemies"):
+			col.hit(DAMAGE, dir, KNOCKBACK)
+			_sparks(end, -dir, Color(1.0, 0.2, 0.1), Color(0.3, 0.02, 0.02))
+			hit_landed.emit(0.4)
+		else:
+			_sparks(end, hit.normal)
 	_eject_casing(weapon)
 
 	_audio.stream = _shots[randi() % _shots.size()]
@@ -301,7 +314,7 @@ func _eject_casing(weapon: Node3D) -> void:
 	_casings.append([mi, out, 0.0, randf_range(15.0, 25.0)])
 
 
-func _sparks(pos: Vector3, normal: Vector3) -> void:
+func _sparks(pos: Vector3, normal: Vector3, c0 := Color(1.0, 0.95, 0.7), c1 := Color(1.0, 0.4, 0.1)) -> void:
 	var p := CPUParticles3D.new()
 	# bez tego cząsteczki wystrzeliłyby od razu po dodaniu, w punkcie (0,0,0)
 	p.emitting = false
@@ -318,8 +331,8 @@ func _sparks(pos: Vector3, normal: Vector3) -> void:
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.2
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.95, 0.7))
-	grad.set_color(1, Color(1.0, 0.4, 0.1))
+	grad.set_color(0, c0)
+	grad.set_color(1, c1)
 	p.color_ramp = grad
 	var q := QuadMesh.new()
 	q.size = Vector2(0.06, 0.06)
