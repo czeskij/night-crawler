@@ -83,8 +83,9 @@ func _ready() -> void:
 	player.camera = rig.camera
 	rig.attack_clicked.connect(func(point) -> void:
 		if not player.attack_at(point):
-			_show_toast("atak: wybierz miecz (1)"))
+			_show_toast("atak: wybierz miecz (1) albo pistolet (2)"))
 	player.combat.impact.connect(rig.shake)
+	player.gun.impact.connect(rig.shake)
 
 	var weather := Weather.new()
 	weather.moon = moon
@@ -232,7 +233,7 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (klikaj: combo 3 cięć)\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 / 3 – miecz / pistolet / różdżka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
+	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (combo 3 cięć) / strzał\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 / 3 – miecz / pistolet / różdżka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
 	layer.add_child(help)
 
 
