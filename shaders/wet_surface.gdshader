@@ -51,19 +51,24 @@ void fragment() {
 		float edge = max(step(g.x, 0.035), step(g.y, 0.035));
 		col *= 1.0 - 0.4 * edge;
 	}
-	col = mix(col * 0.75, col * 0.3, puddle);
+	// suchsza nawierzchnia musi rozpraszać światło latarni, kałuża jest ciemna i lustrzana
+	col = mix(col, col * 0.4, puddle);
 
+	// jedna ewaluacja kręgów; nachylenie z pochodnych ekranowych (render jest
+	// w niskiej rozdzielczości, więc i tak widać je jako pojedyncze piksele)
 	vec2 ruv = p * 1.8;
-	float e = 0.025;
-	float tt = TIME * 1.3;
-	float h0 = ripples(ruv, tt);
-	float hx = ripples(ruv + vec2(e, 0.0), tt);
-	float hz = ripples(ruv + vec2(0.0, e), tt);
+	float h0 = ripples(ruv, TIME * 1.3);
+	vec2 dpx = dFdx(ruv), dpy = dFdy(ruv);
+	vec2 dh = vec2(dFdx(h0), dFdy(h0));
+	float det = dpx.x * dpy.y - dpx.y * dpy.x;
+	vec2 grad = abs(det) > 1e-6
+		? vec2(dh.x * dpy.y - dh.y * dpx.y, dh.y * dpx.x - dh.x * dpy.x) / det
+		: vec2(0.0);
 	float s = 0.015 * ripple_strength * mix(0.25, 1.0, puddle);
-	vec3 nw = normalize(vec3(-(hx - h0) / e * s, 1.0, -(hz - h0) / e * s));
+	vec3 nw = normalize(vec3(-grad.x * s, 1.0, -grad.y * s));
 
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = mix(dry_roughness, 0.02, puddle);
-	SPECULAR = mix(0.5, 0.8, puddle);
+	SPECULAR = mix(0.35, 0.7, puddle);
 }

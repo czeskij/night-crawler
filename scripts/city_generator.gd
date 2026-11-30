@@ -117,21 +117,21 @@ func _make_materials() -> void:
 	asphalt_mat = ShaderMaterial.new()
 	asphalt_mat.shader = WET_SHADER
 	asphalt_mat.set_shader_parameter("puddle_noise", tex)
-	asphalt_mat.set_shader_parameter("base_color", Color(0.075, 0.075, 0.08))
+	asphalt_mat.set_shader_parameter("base_color", Color(0.11, 0.11, 0.115))
 	asphalt_mat.set_shader_parameter("puddle_threshold", 0.55)
 
 	sidewalk_mat = ShaderMaterial.new()
 	sidewalk_mat.shader = WET_SHADER
 	sidewalk_mat.set_shader_parameter("puddle_noise", tex)
-	sidewalk_mat.set_shader_parameter("base_color", Color(0.16, 0.16, 0.165))
+	sidewalk_mat.set_shader_parameter("base_color", Color(0.22, 0.215, 0.21))
 	sidewalk_mat.set_shader_parameter("tile_size", 1.0)
 	sidewalk_mat.set_shader_parameter("puddle_threshold", 0.64)
-	sidewalk_mat.set_shader_parameter("dry_roughness", 0.4)
+	sidewalk_mat.set_shader_parameter("dry_roughness", 0.7)
 
 	parking_mat = ShaderMaterial.new()
 	parking_mat.shader = WET_SHADER
 	parking_mat.set_shader_parameter("puddle_noise", tex)
-	parking_mat.set_shader_parameter("base_color", Color(0.07, 0.07, 0.075))
+	parking_mat.set_shader_parameter("base_color", Color(0.1, 0.1, 0.105))
 	parking_mat.set_shader_parameter("puddle_threshold", 0.5)
 
 	building_mat = ShaderMaterial.new()
@@ -573,10 +573,13 @@ func _lamp(pos: Vector3, toward_road: Vector3) -> void:
 	light.position = Vector3(0, 6.3, -1.75)
 	light.rotation.x = -PI / 2.0
 	light.light_color = light_color
-	light.light_energy = 9.0
-	light.spot_range = 15.0
-	light.spot_angle = 62.0
-	light.spot_attenuation = 0.9
+	# szeroki, łagodny stożek: plama światła ma sięgać chodnika, nie tylko jezdni pod lampą
+	light.light_energy = 11.0
+	light.light_specular = 0.45
+	light.spot_range = 20.0
+	light.spot_angle = 72.0
+	light.spot_angle_attenuation = 0.45
+	light.spot_attenuation = 0.6
 	light.light_volumetric_fog_energy = 1.2
 	_fade(light)
 	body.add_child(light)
@@ -710,6 +713,7 @@ func _steam(pos: Vector3) -> void:
 	mat.albedo_texture = tex
 	q.material = mat
 	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	deco_root.add_child(p)
 
 

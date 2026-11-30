@@ -29,7 +29,7 @@ func _ready() -> void:
 
 func _build_rain() -> void:
 	var p := GPUParticles3D.new()
-	p.amount = 7000
+	p.amount = 3000
 	p.lifetime = 0.6
 	p.preprocess = 1.0
 	p.position = Vector3(0, 13, 0)
@@ -44,21 +44,22 @@ func _build_rain() -> void:
 	m.gravity = Vector3(0, -4, 0)
 	p.process_material = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.02, 0.7)
+	q.size = Vector2(0.06, 0.8)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.6, 0.7, 0.9, 0.13)
+	mat.albedo_color = Color(0.6, 0.7, 0.9, 0.22)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	mat.billboard_keep_scale = true
 	q.material = mat
 	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 
 
 func _build_splashes() -> void:
 	var p := GPUParticles3D.new()
-	p.amount = 2500
+	p.amount = 1000
 	p.lifetime = 0.35
 	p.preprocess = 0.5
 	p.position = Vector3(0, 0.08, 0)
@@ -81,7 +82,7 @@ func _build_splashes() -> void:
 	m.scale_curve = ct
 	p.process_material = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.07, 0.07)
+	q.size = Vector2(0.1, 0.1)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -90,6 +91,7 @@ func _build_splashes() -> void:
 	mat.billboard_keep_scale = true
 	q.material = mat
 	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 
 

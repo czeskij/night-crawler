@@ -1,5 +1,6 @@
 ## Kamera izometryczna podążająca za graczem. Obrót Q/E co 45°, zoom kółkiem.
 ## Lewy przycisk myszy (klik lub przytrzymanie) wyznacza cel marszu.
+## Kamera żyje w SubViewporcie widoku pikselowego (pixel_view.gd) i jest przyciągana do siatki pikseli.
 extends Node3D
 
 signal ground_clicked(position: Vector3, is_new_click: bool)
@@ -7,6 +8,7 @@ signal ground_clicked(position: Vector3, is_new_click: bool)
 const PITCH := deg_to_rad(-50.0)
 
 var target: Node3D
+var view: CanvasLayer  # pixel_view.gd
 var camera: Camera3D
 var distance := 46.0
 var distance_target := 46.0
@@ -16,13 +18,10 @@ var _hold_timer := 0.0
 
 
 func _ready() -> void:
-	camera = Camera3D.new()
+	camera = view.camera
 	camera.fov = 28.0
 	camera.near = 1.0
 	camera.far = 400.0
-	camera.rotation.x = PITCH
-	add_child(camera)
-	camera.make_current()
 	rotation.y = yaw_target
 	_update_camera()
 
@@ -33,7 +32,19 @@ func snap() -> void:
 
 
 func _update_camera() -> void:
-	camera.position = Vector3(0.0, sin(-PITCH) * distance, cos(PITCH) * distance)
+	var cam_basis := Basis(Vector3.UP, rotation.y) * Basis(Vector3.RIGHT, PITCH)
+	var focus := global_position
+	# rozmiar piksela renderu w świecie, w płaszczyźnie ogniska (tam stoi gracz)
+	var px := 2.0 * distance * tan(deg_to_rad(camera.fov) * 0.5) / float(view.render_height())
+	# przyciągamy ognisko do siatki pikseli wzdłuż osi ekranu kamery
+	var r := focus.dot(cam_basis.x) / px
+	var u := focus.dot(cam_basis.y) / px
+	var fr := r - roundf(r)
+	var fu := u - roundf(u)
+	var snapped_focus := focus - cam_basis.x * (fr * px) - cam_basis.y * (fu * px)
+	camera.global_transform = Transform3D(cam_basis, snapped_focus + cam_basis.z * distance)
+	# brakujący ułamek piksela oddajemy przesunięciem gotowego obrazu
+	view.set_subpixel(Vector2(-fr, fu))
 
 
 func _process(delta: float) -> void:
@@ -51,8 +62,9 @@ func _process(delta: float) -> void:
 
 
 func mouse_to_ground(screen_pos: Vector2):
-	var origin := camera.project_ray_origin(screen_pos)
-	var dir := camera.project_ray_normal(screen_pos)
+	var p: Vector2 = view.to_render(screen_pos)
+	var origin := camera.project_ray_origin(p)
+	var dir := camera.project_ray_normal(p)
 	return Plane(Vector3.UP, 0.0).intersects_ray(origin, dir)
 
 

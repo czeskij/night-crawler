@@ -11,6 +11,14 @@ Wszystko powstaje proceduralnie z kodu, bez żadnych zewnętrznych assetów.
 Projekt używa renderera **Forward+**, bo potrzebuje odbić SSR, mgły wolumetrycznej i parametrów
 per instancja w shaderze. Na słabszym GPU wyłącz mgłę wolumetryczną klawiszem **V**.
 
+Obraz 3D renderuje się w niskiej rozdzielczości (wysokość 360 px, szerokość zależna od proporcji
+ekranu) i jest powiększany całkowitą wielokrotnością bez wygładzania, co daje wygląd pixel artu
+i kilkukrotnie mniejszy koszt GPU. Rozdzielczość bazową zmienisz w `project.godot`
+(`display/window/size/viewport_height`): więcej pikseli to drobniejszy obraz i niższy FPS.
+Kamera jest przyciągana do siatki tych pikseli, a ułamek piksela kompensuje przesunięcie
+obrazu, więc piksele nie migoczą przy ruchu (`scripts/pixel_view.gd`). Kolory są ograniczane
+do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
+
 ## Sterowanie
 
 | Klawisz | Akcja |
@@ -22,6 +30,7 @@ per instancja w shaderze. Na słabszym GPU wyłącz mgłę wolumetryczną klawis
 | Kółko myszy | przybliżenie i oddalenie |
 | F | latarka |
 | V | mgła wolumetryczna wł./wył. |
+| P | ograniczona paleta kolorów wł./wył. |
 | H / F1 | pomoc |
 | F11 | pełny ekran |
 | Esc | wyjście |

@@ -6,6 +6,7 @@ const Player = preload("res://scripts/player.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Npc = preload("res://scripts/npc.gd")
+const PixelView = preload("res://scripts/pixel_view.gd")
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -15,6 +16,7 @@ var moon: DirectionalLight3D
 var city: CityGenerator
 var player: CharacterBody3D
 var rig: Node3D
+var view: CanvasLayer
 var hud: Label
 var help: Label
 var marker_mat: StandardMaterial3D
@@ -56,7 +58,11 @@ func _ready() -> void:
 		npc.add_to_group("walkers")
 		add_child(npc)
 
+	view = PixelView.new()
+	add_child(view)
+
 	rig = CameraRig.new()
+	rig.view = view
 	rig.target = player
 	add_child(rig)
 	rig.snap()
@@ -116,6 +122,7 @@ func _setup_input() -> void:
 	_add_key("flashlight", [KEY_F])
 	_add_key("toggle_help", [KEY_H, KEY_F1])
 	_add_key("toggle_fog", [KEY_V])
+	_add_key("toggle_palette", [KEY_P])
 	_add_key("fullscreen", [KEY_F11])
 
 
@@ -129,13 +136,13 @@ func _setup_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.15
 	env.ssr_enabled = true
-	env.ssr_max_steps = 64
+	# render jest w niskiej rozdzielczości (pixel art), więc efekty ekranowe są tanie;
+	# SSR zostaje dla mokrych odbić, SSAO przy tej skali tylko brudzi obraz
+	env.ssr_max_steps = 32
 	env.ssr_fade_in = 0.1
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.3
-	env.ssao_enabled = true
-	env.ssao_radius = 1.5
-	env.ssao_intensity = 1.5
+	env.ssao_enabled = false
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.04
@@ -166,6 +173,7 @@ func _setup_environment() -> void:
 	moon.light_energy = 0.25
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 90.0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	moon.light_volumetric_fog_energy = 0.3
 	add_child(moon)
 
@@ -188,16 +196,17 @@ func _setup_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
-	hud.position = Vector2(16, 12)
+	hud.position = Vector2(6, 4)
 	hud.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9, 0.8))
-	hud.add_theme_font_size_override("font_size", 14)
+	hud.add_theme_font_size_override("font_size", 10)
 	layer.add_child(hud)
 	help = Label.new()
-	help.position = Vector2(16, 36)
+	help.position = Vector2(6, 20)
 	help.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0, 0.85))
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	help.add_theme_font_size_override("font_size", 15)
-	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\nV – mgła wolumetryczna\nF11 – pełny ekran\nH – ukryj pomoc"
+	help.add_theme_font_size_override("font_size", 10)
+	help.add_theme_constant_override("line_spacing", -2)
+	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
 	layer.add_child(help)
 
 
@@ -231,6 +240,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		help.visible = not help.visible
 	elif event.is_action_pressed("toggle_fog"):
 		env.volumetric_fog_enabled = not env.volumetric_fog_enabled
+	elif event.is_action_pressed("toggle_palette"):
+		view.palette_enabled = not view.palette_enabled
 	elif event.is_action_pressed("fullscreen"):
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
