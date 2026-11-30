@@ -51,9 +51,7 @@ func _ready() -> void:
 	player.position = city.player_spawn
 	player.add_to_group("walkers")
 	add_child(player)
-	player.connect("avatar_changed", func(msg: String) -> void:
-		_toast = msg
-		_toast_time = 2.0)
+	player.connect("avatar_changed", _show_toast)
 	if has_meta("weapon"):
 		player.weapon = get_meta("weapon")
 		Figure.set_weapon(player.visual, player.weapon)
@@ -83,6 +81,10 @@ func _ready() -> void:
 		rig.rotation.y = get_meta("yaw")
 	rig.ground_clicked.connect(_on_ground_clicked)
 	player.camera = rig.camera
+	rig.attack_clicked.connect(func(point) -> void:
+		if not player.attack_at(point):
+			_show_toast("atak: wybierz miecz (1)"))
+	player.combat.impact.connect(rig.shake)
 
 	var weather := Weather.new()
 	weather.moon = moon
@@ -109,6 +111,9 @@ func _parse_args() -> void:
 			set_meta("yaw", deg_to_rad(float(a.substr(6))))
 		elif a.begins_with("--seq="):
 			set_meta("seq", int(a.substr(6)))
+		elif a.begins_with("--combo="):
+			# zrzut w trakcie combo: klatki kliknięć oddzielone przecinkami, "s" = Wir
+			set_meta("combo", a.substr(8).split(","))
 		elif a == "--run":
 			set_meta("run", true)
 		elif a.begins_with("--weapon="):
@@ -140,6 +145,7 @@ func _setup_input() -> void:
 	_add_key("toggle_fog", [KEY_V])
 	_add_key("toggle_palette", [KEY_P])
 	_add_key("umbrella_color", [KEY_U])
+	_add_key("skill", [KEY_SPACE])
 	_add_key("weapon_1", [KEY_1])
 	_add_key("weapon_2", [KEY_2])
 	_add_key("weapon_3", [KEY_3])
@@ -226,8 +232,13 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 / 3 – miecz / pistolet / różdżka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
+	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (klikaj: combo 3 cięć)\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 / 3 – miecz / pistolet / różdżka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
 	layer.add_child(help)
+
+
+func _show_toast(msg: String) -> void:
+	_toast = msg
+	_toast_time = 2.0
 
 
 func _on_ground_clicked(pos: Vector3, is_new: bool) -> void:
@@ -260,6 +271,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		help.visible = not help.visible
 	elif event.is_action_pressed("toggle_fog"):
 		env.volumetric_fog_enabled = not env.volumetric_fog_enabled
+	elif event.is_action_pressed("skill"):
+		var point = rig.mouse_to_ground(get_viewport().get_mouse_position())
+		if player.weapon != Figure.Weapon.SWORD:
+			_show_toast("Wir: wybierz miecz (1)")
+		elif not player.skill_at(point):
+			_show_toast("Wir: odnowienie")
 	elif event.is_action_pressed("umbrella_color"):
 		player.cycle_umbrella_color()
 	elif event.is_action_pressed("weapon_1"):
@@ -281,6 +298,9 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_position", player.global_position + Vector3(0, 1.0, 0))
 	_toast_time -= delta
 	hud.text = "FPS %d" % Engine.get_frames_per_second()
+	if player.weapon == Figure.Weapon.SWORD:
+		var cd: float = player.combat.spin_cooldown
+		hud.text += "   ·   Wir: " + ("gotowy" if cd <= 0.0 else "%.1f s" % cd)
 	if _toast_time > 0.0:
 		hud.text += "   ·   " + _toast
 
@@ -289,6 +309,12 @@ func _process(delta: float) -> void:
 		player.set_destination(get_meta("walk"))
 		if has_meta("run"):
 			Input.action_press("run")
+	if has_meta("combo"):
+		for c in get_meta("combo"):
+			if c.begins_with("s") and _frame == int(c.substr(1)):
+				player.skill_at(null)
+			elif c.is_valid_int() and _frame == int(c):
+				player.attack_at(null)
 	# --seq=N: N kolejnych zrzutów co 3 klatki (podgląd cyklu animacji)
 	if _shot_path != "" and has_meta("seq"):
 		var i := _frame - maxi(_shot_frames, 5)

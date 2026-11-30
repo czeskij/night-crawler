@@ -30,6 +30,8 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 | Kółko myszy | przybliżenie i oddalenie |
 | F | latarka |
 | 1 / 2 / 3 | broń w lewej ręce: miecz / pistolet / różdżka |
+| PPM | cięcie mieczem w stronę kursora; kolejne kliknięcia: combo 3 cięć |
+| Spacja | Wir: szybki obrót z mieczem, także w biegu (odnowienie 2,5 s) |
 | U | kolor parasola (zapisywany) |
 | V | mgła wolumetryczna wł./wył. |
 | P | ograniczona paleta kolorów wł./wył. |
@@ -45,6 +47,8 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   Nogi i ręce na zawiasach dają animację kroków, lewa ręka trzyma wybraną broń.
   Kroki mają cichy, mokry dźwięk generowany przy starcie (`scripts/footsteps.gd`).
   Kolor parasola i broń zapisują się w `user://settings.cfg`.
+- **Walka mieczem** (`scripts/sword_combat.gd`): ręcznie kluczowane pozy z rwanymi przejściami,
+  biały ślad ostrza (wstęga z ostatnich 0,15 s), proceduralny świst, wstrząs kamery przy ciosie kończącym.
 - **Ruch** (`scripts/player.gd`): `NavigationAgent3D` z siatką nawigacji wypiekaną przy starcie
   z kolizji budynków, latarni, aut i drzew. Wypiekanie zajmuje około 0,3 s.
 - **Wycinanie budynków** (`shaders/building.gdshader`): budynek, który zasłania gracza,

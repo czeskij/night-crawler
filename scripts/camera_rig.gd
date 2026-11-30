@@ -4,6 +4,7 @@
 extends Node3D
 
 signal ground_clicked(position: Vector3, is_new_click: bool)
+signal attack_clicked(position)
 
 const PITCH := deg_to_rad(-50.0)
 
@@ -14,6 +15,7 @@ var distance := 46.0
 var distance_target := 46.0
 var yaw_target := deg_to_rad(45.0)
 var _holding := false
+var _shake := 0.0
 var _hold_timer := 0.0
 
 
@@ -42,12 +44,22 @@ func _update_camera() -> void:
 	var fr := r - roundf(r)
 	var fu := u - roundf(u)
 	var snapped_focus := focus - cam_basis.x * (fr * px) - cam_basis.y * (fu * px)
-	camera.global_transform = Transform3D(cam_basis, snapped_focus + cam_basis.z * distance)
+	var shake := Vector3.ZERO
+	if _shake > 0.0:
+		# wstrząs o całe piksele, żeby nie psuć siatki
+		shake = (cam_basis.x * roundf(randf_range(-2.0, 2.0)) + cam_basis.y * roundf(randf_range(-2.0, 2.0))) * px * _shake
+	camera.global_transform = Transform3D(cam_basis, snapped_focus + cam_basis.z * distance + shake)
 	# brakujący ułamek piksela oddajemy przesunięciem gotowego obrazu
 	view.set_subpixel(Vector2(-fr, fu))
 
 
+## Krótki wstrząs kamery (np. przy ciosie kończącym combo).
+func shake(strength: float) -> void:
+	_shake = maxf(_shake, strength)
+
+
 func _process(delta: float) -> void:
+	_shake = maxf(_shake - delta * 6.0, 0.0)
 	if target:
 		global_position = global_position.lerp(target.global_position, 1.0 - exp(-6.0 * delta))
 	rotation.y = lerp_angle(rotation.y, yaw_target, 1.0 - exp(-8.0 * delta))
@@ -77,7 +89,9 @@ func _emit_click(screen_pos: Vector2, is_new: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			attack_clicked.emit(mouse_to_ground(mb.position))
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			_holding = mb.pressed
 			_hold_timer = 0.25
 			if mb.pressed:

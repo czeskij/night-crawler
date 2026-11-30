@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const Figure = preload("res://scripts/figure.gd")
 const Footsteps = preload("res://scripts/footsteps.gd")
+const SwordCombat = preload("res://scripts/sword_combat.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
 const UMBRELLA_COLORS := [
@@ -27,6 +28,7 @@ var agent: NavigationAgent3D
 var visual: Node3D
 var flashlight: SpotLight3D
 var footsteps: Node
+var combat: Node
 ## kamera z widoku pikselowego (żyje w SubViewporcie, więc nie ma jej w get_viewport())
 var camera: Camera3D
 var rim: OmniLight3D
@@ -56,6 +58,9 @@ func _ready() -> void:
 	Figure.set_weapon(visual, weapon)
 	footsteps = Footsteps.new()
 	add_child(footsteps)
+	combat = SwordCombat.new()
+	combat.figure = visual
+	add_child(combat)
 
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 0.6
@@ -111,6 +116,32 @@ func select_weapon(kind: int) -> void:
 	avatar_changed.emit("broń: %s" % Figure.WEAPON_NAMES[weapon])
 
 
+## Podstawowy atak w stronę punktu na ziemi (combo przy kolejnych kliknięciach).
+func attack_at(point) -> bool:
+	if weapon != Figure.Weapon.SWORD:
+		return false
+	_has_target = false
+	combat.attack(_dir_to(point))
+	return true
+
+
+## Umiejętność „Wir”.
+func skill_at(point) -> bool:
+	if weapon != Figure.Weapon.SWORD:
+		return false
+	# Wir nie przerywa marszu: kręci się w kierunku ruchu albo w stronę kursora
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	return combat.skill(flat.normalized() if flat.length() > 0.5 else _dir_to(point))
+
+
+func _dir_to(point) -> Vector3:
+	if point == null:
+		return Vector3(-sin(visual.rotation.y), 0, -cos(visual.rotation.y))
+	var d: Vector3 = point - global_position
+	d.y = 0.0
+	return d.normalized()
+
+
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
@@ -153,8 +184,17 @@ func _physics_process(delta: float) -> void:
 	var running := Input.is_action_pressed("run")
 	var speed := walk_speed * (run_multiplier if running else 1.0)
 	var target_vel := dir * speed
-	velocity.x = lerpf(velocity.x, target_vel.x, 1.0 - exp(-14.0 * delta))
-	velocity.z = lerpf(velocity.z, target_vel.z, 1.0 - exp(-14.0 * delta))
+	# cios z miejsca blokuje ruch; Wir (mobile) pozwala dalej iść i biec
+	var attacking: bool = combat.active and not combat.mobile
+	if attacking:
+		# w trakcie ciosu postać nie idzie, tylko robi krótki wypad do przodu
+		_has_target = false
+		var lunge: Vector3 = combat.lunge_velocity()
+		velocity.x = lunge.x
+		velocity.z = lunge.z
+	else:
+		velocity.x = lerpf(velocity.x, target_vel.x, 1.0 - exp(-14.0 * delta))
+		velocity.z = lerpf(velocity.z, target_vel.z, 1.0 - exp(-14.0 * delta))
 	if is_on_floor():
 		velocity.y = -0.5
 	else:
@@ -162,14 +202,15 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var flat := Vector2(velocity.x, velocity.z)
-	if flat.length() > 0.3:
+	if flat.length() > 0.3 and not combat.active:
 		var yaw := atan2(-flat.x, -flat.y)
 		visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-12.0 * delta))
 	if camera:
 		var to_cam := camera.global_position - global_position
 		to_cam.y = 0.0
 		rim.global_position = global_position + to_cam.normalized() * 1.3 + Vector3(0, 1.5, 0)
-	_phase = Figure.animate(visual, _phase, flat.length(), delta, walk_speed, walk_speed * run_multiplier)
+	_phase = Figure.animate(visual, _phase, 0.0 if attacking else flat.length(), delta, walk_speed, walk_speed * run_multiplier)
+	combat.update(delta)
 	var step := Figure.step_index(_phase)
 	if step != _step:
 		_step = step

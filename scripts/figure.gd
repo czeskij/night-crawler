@@ -173,15 +173,7 @@ static func build(coat: Color, umbrella_color = null, hat := false, hooded := fa
 		umb.name = "Umbrella"
 		umb.position = CANOPY_POS
 		body.add_child(umb)
-		var canopy := MeshInstance3D.new()
-		canopy.name = "Canopy"
-		var um := _cyl(0.03, 0.78, 0.3, 8)
-		um.cap_bottom = false
-		canopy.mesh = um
-		var cmat := mat(umbrella_color, 0.15)
-		cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		canopy.material_override = cmat
-		umb.add_child(canopy)
+		_build_umbrella(umb, umbrella_color)
 		# kij od czaszy do dłoni (dłoń liczona dla spoczynkowej pozycji ręki)
 		var grip := SHOULDER + Vector3(0, -cos(UMBRELLA_ARM), -sin(UMBRELLA_ARM)) * ARM_LEN
 		var top := CANOPY_POS
@@ -197,6 +189,133 @@ static func set_umbrella_color(figure: Node3D, color: Color) -> void:
 	var canopy := figure.get_node_or_null("Body/Umbrella/Canopy") as MeshInstance3D
 	if canopy:
 		(canopy.material_override as StandardMaterial3D).albedo_color = color
+	var ribs := figure.get_node_or_null("Body/Umbrella/Ribs") as MeshInstance3D
+	if ribs:
+		(ribs.get_surface_override_material(0) as StandardMaterial3D).albedo_color = _rib_color(color)
+
+
+# ---------------------------------------------------------------- parasol
+
+const UMB_RIBS := 8
+const UMB_RADIUS := 0.8
+const UMB_TOP := 0.15      # wysokość szczytu względem węzła Umbrella
+const UMB_DEPTH := 0.3     # o ile brzeg jest niżej niż szczyt
+
+static var _canopy_mesh: ArrayMesh
+static var _ribs_mesh: ArrayMesh
+static var _tip_mat: StandardMaterial3D
+
+
+## Punkt na żebrze: kopuła, która przy brzegu opada coraz szybciej.
+static func _rib_point(angle: float, r: float) -> Vector3:
+	var y := UMB_TOP - UMB_DEPTH * pow(r / UMB_RADIUS, 1.7)
+	return Vector3(sin(angle) * r, y, -cos(angle) * r)
+
+
+## Żebra mają być widoczne na każdym kolorze: na jasnym ciemniejsze, na ciemnym jaśniejsze.
+static func _rib_color(c: Color) -> Color:
+	return c.darkened(0.55) if c.get_luminance() > 0.12 else Color(0.32, 0.33, 0.36)
+
+
+static func _add_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	# płaskie cieniowanie: każdy płat ma własną normalną, więc czasza wygląda na szytą z klinów
+	var n := (b - a).cross(c - a).normalized()
+	if n.y < 0.0:
+		n = -n
+	for v in [a, b, c]:
+		st.set_normal(n)
+		st.add_vertex(v)
+
+
+static func _make_canopy_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nr := 5
+	var na := 4
+	for i in UMB_RIBS:
+		var a0 := TAU * i / UMB_RIBS
+		var a1 := TAU * (i + 1) / UMB_RIBS
+		var grid := []
+		for k in nr + 1:
+			var r := UMB_RADIUS * k / nr
+			var t := float(k) / nr
+			var row := []
+			for j in na + 1:
+				var f := float(j) / na
+				# materiał napięty prosto między żebrami (cięciwa), przy brzegu podciągnięty: falbanka
+				var p := _rib_point(a0, r).lerp(_rib_point(a1, r), f)
+				var sag := sin(PI * f) * pow(t, 3.0)
+				p.x *= 1.0 - 0.055 * sag
+				p.z *= 1.0 - 0.055 * sag
+				p.y += 0.045 * sag
+				row.append(p)
+			grid.append(row)
+		for k in nr:
+			for j in na:
+				_add_tri(st, grid[k][j], grid[k + 1][j], grid[k + 1][j + 1])
+				_add_tri(st, grid[k][j], grid[k + 1][j + 1], grid[k][j + 1])
+	return st.commit()
+
+
+static func _make_ribs_mesh() -> ArrayMesh:
+	# powierzchnia 0: szwy żeber na wierzchu czaszy; powierzchnia 1: metalowe końcówki i szczyt
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.022
+	var lift := Vector3(0, 0.01, 0)
+	for i in UMB_RIBS:
+		var a := TAU * i / UMB_RIBS
+		var side := Vector3(cos(a), 0, sin(a)) * w
+		var steps := 6
+		for k in steps:
+			var r0 := 0.03 + (UMB_RADIUS - 0.03) * k / steps
+			var r1 := 0.03 + (UMB_RADIUS - 0.03) * (k + 1) / steps
+			var p0 := _rib_point(a, r0) + lift
+			var p1 := _rib_point(a, r1) + lift
+			_add_tri(st, p0 - side, p1 - side, p1 + side)
+			_add_tri(st, p0 - side, p1 + side, p0 + side)
+	var ribs := st.commit()
+
+	var tips := SurfaceTool.new()
+	tips.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var boxes := []
+	for i in UMB_RIBS:
+		var a := TAU * i / UMB_RIBS
+		# końcówka wystaje kawałek za brzeg materiału
+		boxes.append([_rib_point(a, UMB_RADIUS + 0.035), 0.022])
+	boxes.append([Vector3(0, UMB_TOP + 0.05, 0), 0.025])
+	for b in boxes:
+		var c: Vector3 = b[0]
+		var h: float = b[1]
+		var bm := BoxMesh.new()
+		bm.size = Vector3(h * 2.0, h * (4.0 if c.y > UMB_TOP else 2.0), h * 2.0)
+		tips.append_from(bm, 0, Transform3D(Basis.IDENTITY, c))
+	return tips.commit(ribs)
+
+
+static func _build_umbrella(umb: Node3D, color: Color) -> void:
+	if _canopy_mesh == null:
+		_canopy_mesh = _make_canopy_mesh()
+		_ribs_mesh = _make_ribs_mesh()
+		_tip_mat = mat(Color(0.75, 0.76, 0.8), 0.3, 0.7)
+
+	var canopy := MeshInstance3D.new()
+	canopy.name = "Canopy"
+	canopy.mesh = _canopy_mesh
+	var cmat := mat(color, 0.15)
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	canopy.material_override = cmat
+	umb.add_child(canopy)
+
+	var ribs := MeshInstance3D.new()
+	ribs.name = "Ribs"
+	ribs.mesh = _ribs_mesh
+	ribs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rmat := mat(_rib_color(color), 0.3, 0.3)
+	rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ribs.set_surface_override_material(0, rmat)
+	ribs.set_surface_override_material(1, _tip_mat)
+	umb.add_child(ribs)
 
 
 ## Wkłada broń do lewej dłoni (poprzednią usuwa).
