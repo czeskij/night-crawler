@@ -62,6 +62,10 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   (szybciej niż marsz, wolniej niż bieg). Atak jest zapowiedziany zamachem i rozbłyskiem oczu; trafienie
   go przerywa. W okolicy gracza krąży do 8 Cieni (nowe pojawiają się 16–30 m od gracza i krążą wokół niego).
   Trafienie zatrzymuje na chwilę grę (hitstop). Gracz ma 100 HP i odradza się po śmierci.
+- **Postać z Mixamo** (`scripts/mixamo_character.gd`): jeśli w `assets/characters/player/`
+  jest `model.fbx` z animacjami, gracz używa szkieletu i AnimationTree (chód/bieg wg prędkości,
+  ciosy, strzał, trafienie, śmierć) zamiast proceduralnej sylwetki. Nazwy plików i sposób
+  pobierania opisuje `assets/characters/player/README.md`.
 - **Ruch** (`scripts/player.gd`): `NavigationAgent3D` z siatką nawigacji wypiekaną przy starcie
   z kolizji budynków, latarni, aut i drzew. Wypiekanie zajmuje około 0,3 s.
 - **Wycinanie budynków** (`shaders/building.gdshader`): budynek, który zasłania gracza,
@@ -89,7 +93,7 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 
 ## Pomysły na kolejne kroki
 
-- Prawdziwe modele postaci z animacjami (np. Mixamo) zamiast proceduralnych sylwetek.
+- Modele z Mixamo także dla przechodniów (na razie tylko gracz).
 - Wnętrza: wejścia do budynków, przy których dach znika w całości.
 - Kafelkowy edytor dzielnic zamiast losowej siatki.
 - Interakcje: rozmowy z przechodniami, przedmioty, drzwi.

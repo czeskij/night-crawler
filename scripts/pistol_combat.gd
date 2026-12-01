@@ -21,6 +21,10 @@ const MUZZLE := Vector3(0, 0.04, -0.27)
 ## bazowy obrót pistoletu w dłoni (figure.gd)
 const WEAPON_REST_X := -0.95
 const TRACER_LIFE := 0.07
+## postać ze szkieletem: po ilu sekundach animacji „shoot” broń jest uniesiona (wtedy pada strzał)
+const SKELETAL_SHOT_LEAD := 0.1
+
+const Figure = preload("res://scripts/figure.gd")
 
 var figure: Node3D
 var active: bool:
@@ -143,6 +147,8 @@ func fire(dir: Vector3) -> bool:
 		_yaw = figure.rotation.y
 	figure.rotation.y = _yaw
 	_since_shot = 0.0
+	if Figure.is_skeletal(figure):
+		figure.play_action("shoot", AIM_HOLD)
 	# efekty dopiero po nałożeniu pozy, żeby wyszły z lufy uniesionej broni
 	_pending = true
 	return true
@@ -168,7 +174,8 @@ func update(delta: float) -> void:
 	if _weight > 0.0:
 		_apply_pose()
 
-	if _pending:
+	# postać ze szkieletem potrzebuje chwili, żeby animacja uniosła broń do strzału
+	if _pending and (not Figure.is_skeletal(figure) or _since_shot >= SKELETAL_SHOT_LEAD):
 		_pending = false
 		_recoil = 1.0
 		_apply_pose()
@@ -178,6 +185,8 @@ func update(delta: float) -> void:
 
 
 func _apply_pose() -> void:
+	if Figure.is_skeletal(figure):
+		return  # postać ze szkieletem celuje animacją „shoot”
 	var body := figure.get_node("Body") as Node3D
 	var chest := body.get_node("Chest") as Node3D
 	var pelvis := body.get_node("Pelvis") as Node3D
@@ -201,7 +210,7 @@ func _apply_pose() -> void:
 
 
 func _shoot() -> void:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Weapon") as Node3D
+	var holder := Figure.weapon_holder(figure)
 	if holder.get_child_count() == 0:
 		return
 	var weapon := holder.get_child(holder.get_child_count() - 1) as Node3D

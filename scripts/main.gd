@@ -139,6 +139,9 @@ func _parse_args() -> void:
 			set_meta("enemy_near", int(a.substr(13)))
 		elif a == "--stats":
 			set_meta("stats", true)
+		elif a == "--procedural":
+			# gracz jako proceduralna sylwetka, nawet jeśli jest model z Mixamo
+			get_tree().root.set_meta("procedural_player", true)
 		elif a == "--clean":
 			# zrzuty do README: bez pomocy i HUD-u
 			set_meta("clean", true)

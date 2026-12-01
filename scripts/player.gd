@@ -7,6 +7,10 @@ const Figure = preload("res://scripts/figure.gd")
 const Footsteps = preload("res://scripts/footsteps.gd")
 const SwordCombat = preload("res://scripts/sword_combat.gd")
 const PistolCombat = preload("res://scripts/pistol_combat.gd")
+const MixamoCharacter = preload("res://scripts/mixamo_character.gd")
+## folder z modelem i animacjami z Mixamo (opis nazw plików w mixamo_character.gd);
+## pusty albo bez model.fbx = proceduralna sylwetka z figure.gd
+const CHARACTER_DIR := "res://assets/characters/player"
 const SETTINGS_PATH := "user://settings.cfg"
 
 const UMBRELLA_COLORS := [
@@ -70,7 +74,11 @@ func _ready() -> void:
 	add_child(shape)
 
 	_load_settings()
-	visual = Figure.build(Color(0.16, 0.15, 0.17), UMBRELLA_COLORS[umbrella_index][1], false, true)
+	var umbrella_color: Color = UMBRELLA_COLORS[umbrella_index][1]
+	if not get_tree().root.has_meta("procedural_player"):
+		visual = MixamoCharacter.create(CHARACTER_DIR, umbrella_color)
+	if visual == null:
+		visual = Figure.build(Color(0.16, 0.15, 0.17), umbrella_color, false, true)
 	add_child(visual)
 	Figure.set_weapon(visual, weapon)
 	footsteps = Footsteps.new()
@@ -184,12 +192,16 @@ func take_damage(amount: float, dir: Vector3) -> void:
 	health_changed.emit(hp, MAX_HP, true)
 	if hp <= 0.0:
 		_die()
+	elif Figure.is_skeletal(visual) and not combat.active and not gun.active:
+		visual.play_action("hit")
 
 
 func _die() -> void:
 	alive = false
 	_dead_t = 0.0
 	_has_target = false
+	if Figure.is_skeletal(visual):
+		visual.play_death()
 	died.emit()
 
 
@@ -200,9 +212,12 @@ func _respawn() -> void:
 	velocity = Vector3.ZERO
 	_knock = Vector3.ZERO
 	_invuln = 1.5
-	var body := visual.get_node("Body") as Node3D
-	body.rotation = Vector3.ZERO
-	body.position = Vector3.ZERO
+	if Figure.is_skeletal(visual):
+		visual.reset_pose()
+	else:
+		var body := visual.get_node("Body") as Node3D
+		body.rotation = Vector3.ZERO
+		body.position = Vector3.ZERO
 	health_changed.emit(hp, MAX_HP, false)
 	respawned.emit()
 
@@ -210,11 +225,13 @@ func _respawn() -> void:
 ## Upadek: postać przewraca się na plecy, parasol wypada z ręki.
 func _dead_process(delta: float) -> void:
 	_dead_t += delta
-	var body := visual.get_node("Body") as Node3D
-	var k := clampf(_dead_t / 0.5, 0.0, 1.0)
-	k = 1.0 - pow(1.0 - k, 3.0)
-	body.rotation.x = lerpf(0.0, 1.45, k)
-	body.position.y = lerpf(0.0, 0.25, k)
+	# postać ze szkieletem przewraca się animacją „death” (play_death w _die)
+	if not Figure.is_skeletal(visual):
+		var body := visual.get_node("Body") as Node3D
+		var k := clampf(_dead_t / 0.5, 0.0, 1.0)
+		k = 1.0 - pow(1.0 - k, 3.0)
+		body.rotation.x = lerpf(0.0, 1.45, k)
+		body.position.y = lerpf(0.0, 0.25, k)
 	_knock *= exp(-6.0 * delta)
 	velocity = Vector3(_knock.x, -0.5, _knock.z)
 	move_and_slide()

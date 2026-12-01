@@ -186,10 +186,11 @@ static func build(coat: Color, umbrella_color = null, hat := false, hooded := fa
 
 
 static func set_umbrella_color(figure: Node3D, color: Color) -> void:
-	var canopy := figure.get_node_or_null("Body/Umbrella/Canopy") as MeshInstance3D
+	# parasol jest w Body/Umbrella (figure.gd) albo bezpośrednio pod postacią (mixamo_character.gd)
+	var canopy := figure.find_child("Canopy", true, false) as MeshInstance3D
 	if canopy:
 		(canopy.material_override as StandardMaterial3D).albedo_color = color
-	var ribs := figure.get_node_or_null("Body/Umbrella/Ribs") as MeshInstance3D
+	var ribs := figure.find_child("Ribs", true, false) as MeshInstance3D
 	if ribs:
 		(ribs.get_surface_override_material(0) as StandardMaterial3D).albedo_color = _rib_color(color)
 
@@ -318,9 +319,23 @@ static func _build_umbrella(umb: Node3D, color: Color) -> void:
 	umb.add_child(ribs)
 
 
+## Uchwyt na broń w lewej dłoni: węzeł w proceduralnej ręce albo przyczepiony do kości dłoni.
+static func weapon_holder(figure: Node3D) -> Node3D:
+	if "weapon_holder" in figure:
+		return figure.weapon_holder
+	return figure.get_node("Body/Chest/ArmL/End/Weapon") as Node3D
+
+
+## Czy postać ma szkielet z animacjami (mixamo_character.gd) zamiast proceduralnych zawiasów.
+static func is_skeletal(figure: Node3D) -> bool:
+	return figure.has_method("play_action")
+
+
 ## Wkłada broń do lewej dłoni (poprzednią usuwa).
 static func set_weapon(figure: Node3D, kind: int) -> void:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Weapon") as Node3D
+	var holder := weapon_holder(figure)
+	# w dłoni szkieletowej broń jest już ułożona wzdłuż palców (weapon_grip w mixamo_character.gd)
+	var skeletal := holder.has_meta("skeletal")
 	for c in holder.get_children():
 		c.queue_free()
 	var w := Node3D.new()
@@ -332,7 +347,7 @@ static func set_weapon(figure: Node3D, kind: int) -> void:
 	var along := Vector3(PI / 2.0, 0, 0)  # cylinder (oś Y) położony wzdłuż Z
 	match kind:
 		Weapon.SWORD:
-			w.rotation.x = -1.05
+			w.rotation.x = 0.0 if skeletal else -1.05
 			_mesh(w, _cyl(0.022, 0.022, 0.2, 6), mat(Color(0.12, 0.07, 0.04), 0.6), Vector3(0, 0, 0.0), along)
 			var pommel := SphereMesh.new()
 			pommel.radius = 0.035
@@ -341,7 +356,7 @@ static func set_weapon(figure: Node3D, kind: int) -> void:
 			_mesh(w, _box(Vector3(0.22, 0.035, 0.04)), steel, Vector3(0, 0, -0.11))
 			_mesh(w, _box(Vector3(0.06, 0.018, 0.86)), steel, Vector3(0, 0, -0.56))
 		Weapon.PISTOL:
-			w.rotation.x = -0.95
+			w.rotation.x = 0.0 if skeletal else -0.95
 			var gun := mat(Color(0.42, 0.44, 0.48), 0.35, 0.4)
 			_mesh(w, _box(Vector3(0.05, 0.14, 0.07)), dark, Vector3(0, -0.04, 0.02), Vector3(0.25, 0, 0))
 			_mesh(w, _box(Vector3(0.065, 0.08, 0.3)), gun, Vector3(0, 0.04, -0.09))
@@ -352,15 +367,15 @@ static func set_weapon(figure: Node3D, kind: int) -> void:
 ## więc przy biegu kroki są i dłuższe, i częstsze. Stopa dotyka ziemi przy fazie PI/2 + k*PI.
 static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 		walk_speed := 3.0, run_speed := 6.6) -> float:
+	if is_skeletal(figure):
+		return figure.animate(speed, delta, walk_speed, run_speed)
 	var body := figure.get_node("Body") as Node3D
 	var pelvis := body.get_node("Pelvis") as Node3D
 	var chest := body.get_node("Chest") as Node3D
 	var moving := speed > 0.2
 	var walk_t := clampf(speed / walk_speed, 0.0, 1.0)
 	var run_t := clampf((speed - walk_speed) / (run_speed - walk_speed), 0.0, 1.0)
-	var step_len := lerpf(lerpf(0.55, 1.0, walk_t), 1.75, run_t)
-	if moving:
-		phase += delta * PI * speed / step_len
+	phase = advance_phase(phase, speed, delta, walk_speed, run_speed)
 	var k := 1.0 - exp(-16.0 * delta)
 	var on := 1.0 if moving else 0.0
 
@@ -431,6 +446,16 @@ static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, s * arm_amp + arm_bias, k)
 		arm_r.rotation.z = lerpf(arm_r.rotation.z, 0.08, k)
 	return phase
+
+
+## Faza cyklu kroków: rośnie tym szybciej, im szybciej postać idzie (pełny cykl 2*PI = dwa kroki).
+static func advance_phase(phase: float, speed: float, delta: float, walk_speed := 3.0, run_speed := 6.6) -> float:
+	if speed <= 0.2:
+		return phase
+	var walk_t := clampf(speed / walk_speed, 0.0, 1.0)
+	var run_t := clampf((speed - walk_speed) / (run_speed - walk_speed), 0.0, 1.0)
+	var step_len := lerpf(lerpf(0.55, 1.0, walk_t), 1.75, run_t)
+	return phase + delta * PI * speed / step_len
 
 
 ## Numer kolejnego kroku; zmiana wartości oznacza, że stopa właśnie dotknęła ziemi.

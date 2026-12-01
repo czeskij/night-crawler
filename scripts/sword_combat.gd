@@ -181,6 +181,9 @@ func _start(move: String, dir: Vector3) -> void:
 		_yaw = figure.rotation.y
 	# zwrot w stronę kursora natychmiast, bez obracania się — ruch ma być rwany
 	figure.rotation.y = _yaw
+	if Figure.is_skeletal(figure):
+		# postać ze szkieletem: cios gra animacja, rozciągnięta do czasu trwania ruchu
+		figure.play_action(move, MOVES[move].dur)
 
 
 ## Wywoływane przez gracza po Figure.animate: nakłada pozę ataku na pozę chodu.
@@ -189,15 +192,23 @@ func update(delta: float) -> void:
 	spin_cooldown = maxf(spin_cooldown - delta, 0.0)
 	_since_end += delta
 
-	var body := figure.get_node("Body") as Node3D
-	var chest := body.get_node("Chest") as Node3D
-	var pelvis := body.get_node("Pelvis") as Node3D
-	var arm := chest.get_node("ArmL") as Node3D
-	var holder := arm.get_node("End/Weapon") as Node3D
-	var leg_l := pelvis.get_node("LegL") as Node3D
-	var leg_r := pelvis.get_node("LegR") as Node3D
-	# poza chodu z tej klatki — od niej mieszamy
-	var loco := [arm.rotation, chest.rotation.y, body.rotation.x, leg_l.rotation.x, leg_r.rotation.x]
+	# postać ze szkieletem (mixamo_character.gd) ma pozy z animacji; proceduralną pozujemy tutaj
+	var posed := not Figure.is_skeletal(figure)
+	var holder := Figure.weapon_holder(figure)
+	var body: Node3D
+	var chest: Node3D
+	var arm: Node3D
+	var leg_l: Node3D
+	var leg_r: Node3D
+	var loco := []
+	if posed:
+		body = figure.get_node("Body") as Node3D
+		chest = body.get_node("Chest") as Node3D
+		arm = chest.get_node("ArmL") as Node3D
+		leg_l = body.get_node("Pelvis/LegL") as Node3D
+		leg_r = body.get_node("Pelvis/LegR") as Node3D
+		# poza chodu z tej klatki — od niej mieszamy
+		loco = [arm.rotation, chest.rotation.y, body.rotation.x, leg_l.rotation.x, leg_r.rotation.x]
 
 	var t_prev := _t
 	if _move != "":
@@ -230,8 +241,9 @@ func update(delta: float) -> void:
 			var f := float(i + 1) / TRAIL_SUBSTEPS
 			var tt := lerpf(t_prev, _t, f)
 			var u: float = tt / m.dur
-			_pose = _sample(m, u)
-			_apply(body, chest, arm, holder, leg_l, leg_r, loco, _pose, _weight, not m.get("mobile", false))
+			if posed:
+				_pose = _sample(m, u)
+				_apply(body, chest, arm, holder, leg_l, leg_r, loco, _pose, _weight, not m.get("mobile", false))
 			if m.has("spin"):
 				var s0: float = m.spin[0]
 				var s1: float = m.spin[1]
@@ -241,7 +253,7 @@ func update(delta: float) -> void:
 				figure.rotation.y = _yaw
 			if u >= m.trail[0] and u <= m.trail[1]:
 				_push_trail(holder, _clock - delta * (1.0 - f), m.get("reach", 0.0))
-	elif _weight > 0.0:
+	elif _weight > 0.0 and posed:
 		_apply(body, chest, arm, holder, leg_l, leg_r, loco, _pose, _weight, _last_combo != "spin")
 
 	_check_hits()
