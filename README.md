@@ -3,6 +3,11 @@
 Prototyp eksploracji miasta w Godocie 4.3: widok izometryczny 3D, czas rzeczywisty, noc i deszcz.
 Wszystko powstaje proceduralnie z kodu, bez żadnych zewnętrznych assetów.
 
+| | |
+|---|---|
+| ![Ulica przy motelu](docs/zrzut-ulica.png) | ![Skrzyżowanie przy hotelu](docs/zrzut-skrzyzowanie.png) |
+| ![Walka mieczem z Cieniami](docs/zrzut-miecz.png) | ![Strzał z pistoletu](docs/zrzut-pistolet.png) |
+
 ## Uruchomienie
 
 1. Zainstaluj **Godot 4.3** lub nowszy (wersja standardowa, nie .NET).
@@ -89,5 +94,3 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 - Kafelkowy edytor dzielnic zamiast losowej siatki.
 - Interakcje: rozmowy z przechodniami, przedmioty, drzwi.
 - Doczytywanie miasta kawałkami, jeśli świat ma być duży.
-
-![Ulica](docs/zrzut-ulica.png)

@@ -139,6 +139,9 @@ func _parse_args() -> void:
 			set_meta("enemy_near", int(a.substr(13)))
 		elif a == "--stats":
 			set_meta("stats", true)
+		elif a == "--clean":
+			# zrzuty do README: bez pomocy i HUD-u
+			set_meta("clean", true)
 		elif a == "--no-enemies":
 			set_meta("no_enemies", true)
 		elif a == "--run":
@@ -260,6 +263,9 @@ func _setup_hud() -> void:
 	help.add_theme_constant_override("line_spacing", -2)
 	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (combo 3 cięć) / strzał\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 – miecz / pistolet\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
 	layer.add_child(help)
+	if has_meta("clean"):
+		hud.visible = false
+		help.visible = false
 
 	# pasek życia w lewym dolnym rogu
 	var root := Control.new()
