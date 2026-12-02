@@ -7,7 +7,9 @@ extends Node
 signal impact(strength: float)
 signal hit_landed(strength: float)
 
-const DAMAGE := 20.0
+## obrażenia strzału losowane z zakresu: Cień (70 HP) pada po 2–3 trafieniach
+const DAMAGE_MIN := 30.0
+const DAMAGE_MAX := 40.0
 const KNOCKBACK := 3.0
 
 ## przerwa między strzałami
@@ -148,6 +150,11 @@ func fire(dir: Vector3) -> bool:
 	return true
 
 
+## Ile zostało z przerwy między strzałami: 1 tuż po strzale, 0 gdy można strzelać.
+func cooldown_ratio() -> float:
+	return _cooldown / FIRE_DELAY
+
+
 ## Ruch gracza kończy celowanie (broń opada).
 func cancel_aim() -> void:
 	if not active:
@@ -226,7 +233,7 @@ func _shoot() -> void:
 	if hit:
 		var col: Object = hit.collider
 		if col and col.is_in_group("enemies"):
-			col.hit(DAMAGE, dir, KNOCKBACK)
+			col.hit(randf_range(DAMAGE_MIN, DAMAGE_MAX), dir, KNOCKBACK)
 			_sparks(end, -dir, Color(1.0, 0.2, 0.1), Color(0.3, 0.02, 0.02))
 			hit_landed.emit(0.4)
 		else:

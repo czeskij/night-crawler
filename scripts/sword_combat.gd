@@ -154,6 +154,11 @@ func skill(dir: Vector3) -> bool:
 	return true
 
 
+## Ile zostało z odnowienia Wiru: 1 tuż po użyciu, 0 gdy gotowy.
+func cooldown_ratio() -> float:
+	return spin_cooldown / SPIN_COOLDOWN
+
+
 ## Prędkość krótkiego wypadu do przodu podczas cięcia (gracz ją stosuje zamiast chodu).
 func lunge_velocity() -> Vector3:
 	if _move == "":

@@ -1,4 +1,4 @@
-## Postać gracza: ruch kliknięciem (NavigationAgent3D) albo WASD względem kamery.
+## Postać gracza: ruch WASD względem kamery (NavigationAgent3D zostaje dla trybu testowego --walk).
 ## Postać w płaszczu z kapturem, twarz zawsze ukryta pod parasolem; w lewej ręce broń.
 ## Kolor parasola (jedyna personalizacja) i wybrana broń zapisują się w user://settings.cfg.
 extends CharacterBody3D
@@ -136,6 +136,13 @@ func select_weapon(kind: int) -> void:
 	Figure.set_weapon(visual, weapon)
 	_save_settings()
 	avatar_changed.emit("broń: %s" % Figure.WEAPON_NAMES[weapon])
+
+
+## Następna (step = 1) lub poprzednia (step = -1) broń, w kółko.
+func cycle_weapon(step: int) -> void:
+	var kinds := [Figure.Weapon.SWORD, Figure.Weapon.PISTOL]
+	var i := maxi(kinds.find(weapon), 0)
+	select_weapon(kinds[posmod(i + step, kinds.size())])
 
 
 ## Podstawowy atak w stronę punktu na ziemi: cięcie (combo) albo strzał.

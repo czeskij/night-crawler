@@ -9,6 +9,7 @@ const Npc = preload("res://scripts/npc.gd")
 const PixelView = preload("res://scripts/pixel_view.gd")
 const Figure = preload("res://scripts/figure.gd")
 const EnemyDirector = preload("res://scripts/enemy_director.gd")
+const WeaponHud = preload("res://scripts/weapon_hud.gd")
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -21,11 +22,12 @@ var rig: Node3D
 var view: CanvasLayer
 var hud: Label
 var help: Label
-var marker_mat: StandardMaterial3D
 var director: Node3D
 var hp_fill: ColorRect
 var hp_back: ColorRect
 var vignette: ColorRect
+var weapon_hud: Control
+var _last_wheel := 0
 var _hitstop_until := 0
 var _toast := ""
 var _toast_time := 0.0
@@ -85,7 +87,6 @@ func _ready() -> void:
 	if has_meta("yaw"):
 		rig.yaw_target = get_meta("yaw")
 		rig.rotation.y = get_meta("yaw")
-	rig.ground_clicked.connect(_on_ground_clicked)
 	player.camera = rig.camera
 	rig.attack_clicked.connect(func(point) -> void:
 		if not player.attack_at(point):
@@ -111,10 +112,6 @@ func _ready() -> void:
 	player.connect("health_changed", _on_health_changed)
 	player.connect("died", func() -> void: _show_toast("Cienie cię dopadły…"))
 	player.connect("respawned", func() -> void: _show_toast("wracasz na ulicę"))
-	marker_mat = StandardMaterial3D.new()
-	marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	marker_mat.albedo_color = Color(0.5, 0.9, 1.0, 0.9)
 
 
 func _parse_args() -> void:
@@ -170,6 +167,8 @@ func _setup_input() -> void:
 	_add_key("run", [KEY_SHIFT])
 	_add_key("rotate_left", [KEY_Q])
 	_add_key("rotate_right", [KEY_E])
+	_add_key("zoom_in", [KEY_EQUAL, KEY_KP_ADD])
+	_add_key("zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 	_add_key("flashlight", [KEY_F])
 	_add_key("toggle_help", [KEY_H, KEY_F1])
 	_add_key("toggle_fog", [KEY_V])
@@ -261,11 +260,19 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "LPM – idź (przytrzymaj, by prowadzić)\nPPM – cięcie (combo 3 cięć) / strzał\nSpacja – Wir (obrót z mieczem)\nWASD / strzałki – ruch\nShift – bieg\nQ / E – obrót kamery\nKółko – przybliżenie\nF – latarka\n1 / 2 – miecz / pistolet\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH – ukryj pomoc"
+	help.text = "WASD / strzałki – ruch\nShift – bieg\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 – zmiana broni\n\nQ / E – obrót kamery\nCtrl+kółko lub −/= – przybliżenie\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
 	layer.add_child(help)
+
+	# kwadrat z bronią (prawy górny róg) i celownik przed graczem
+	weapon_hud = WeaponHud.new()
+	weapon_hud.player = player
+	weapon_hud.rig = rig
+	weapon_hud.view = view
+	layer.add_child(weapon_hud)
 	if has_meta("clean"):
 		hud.visible = false
 		help.visible = false
+		weapon_hud.visible = false
 
 	# pasek życia w lewym dolnym rogu
 	var root := Control.new()
@@ -318,30 +325,16 @@ func _show_toast(msg: String) -> void:
 	_toast_time = 2.0
 
 
-func _on_ground_clicked(pos: Vector3, is_new: bool) -> void:
-	player.set_destination(pos)
-	if is_new:
-		_spawn_marker(pos)
-
-
-func _spawn_marker(pos: Vector3) -> void:
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.3
-	tm.outer_radius = 0.38
-	ring.mesh = tm
-	var m := marker_mat.duplicate() as StandardMaterial3D
-	ring.material_override = m
-	ring.position = pos + Vector3(0, 0.08, 0)
-	ring.scale = Vector3(1, 0.2, 1)
-	add_child(ring)
-	var tw := ring.create_tween().set_parallel()
-	tw.tween_property(ring, "scale", Vector3(2.2, 0.2, 2.2), 0.5)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.5)
-	tw.chain().tween_callback(ring.queue_free)
-
-
 func _unhandled_input(event: InputEvent) -> void:
+	# kółko myszy zmienia broń (z Ctrl przybliża, to obsługuje kamera)
+	if event is InputEventMouseButton and event.pressed and not event.ctrl_pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# touchpad sypie zdarzeniami, więc najwyżej jedna zmiana na 150 ms
+		var now := Time.get_ticks_msec()
+		if now - _last_wheel > 150:
+			_last_wheel = now
+			player.cycle_weapon(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		return
 	if event.is_action_pressed("flashlight"):
 		player.toggle_flashlight()
 	elif event.is_action_pressed("toggle_help"):
@@ -375,9 +368,6 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_position", player.global_position + Vector3(0, 1.0, 0))
 	_toast_time -= delta
 	hud.text = "FPS %d   ·   pokonane Cienie: %d" % [Engine.get_frames_per_second(), director.killed]
-	if player.weapon == Figure.Weapon.SWORD:
-		var cd: float = player.combat.spin_cooldown
-		hud.text += "   ·   Wir: " + ("gotowy" if cd <= 0.0 else "%.1f s" % cd)
 	if _toast_time > 0.0:
 		hud.text += "   ·   " + _toast
 
