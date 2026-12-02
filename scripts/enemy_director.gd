@@ -6,6 +6,7 @@ extends Node3D
 signal killed_changed(count: int)
 
 const Enemy = preload("res://scripts/enemy.gd")
+const HeartPickup = preload("res://scripts/heart_pickup.gd")
 
 @export var max_enemies := 8
 @export var spawn_interval := 2.5
@@ -15,13 +16,20 @@ const MIN_DIST := 16.0
 const MAX_DIST := 30.0
 ## dalej niż to Cień jest zabierany (i zastąpiony bliżej)
 const DESPAWN_DIST := 55.0
+## serduszka: wypadają tylko, gdy gracz ma mniej niż połowę zdrowia — z taką szansą
+## na pokonanego Cienia i z minimalnym odstępem między zrzutami, żeby nie sypały się zbyt często
+const HEART_HP_THRESHOLD := 0.5
+const HEART_CHANCE := 0.5
+const HEART_COOLDOWN := 20.0
 
 var player: Node3D
 var killed := 0
 var _timer := 1.0
+var _heart_cooldown := 8.0
 
 
 func _physics_process(delta: float) -> void:
+	_heart_cooldown -= delta
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -65,6 +73,21 @@ func _find_spawn_point():
 	return null
 
 
-func _on_died(_e: Node) -> void:
+func _on_died(e: Node) -> void:
 	killed += 1
 	killed_changed.emit(killed)
+	_maybe_drop_heart((e as Node3D).global_position)
+
+
+func _maybe_drop_heart(pos: Vector3) -> void:
+	if _heart_cooldown > 0.0 or not player:
+		return
+	if float(player.get("hp")) >= float(player.get("MAX_HP")) * HEART_HP_THRESHOLD:
+		return
+	if randf() > HEART_CHANCE:
+		return
+	_heart_cooldown = HEART_COOLDOWN
+	var h := HeartPickup.new()
+	h.player = player
+	h.position = pos
+	add_child(h)

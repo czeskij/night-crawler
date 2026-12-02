@@ -48,6 +48,7 @@ var hp := MAX_HP
 var alive := true
 var spawn_point := Vector3.ZERO
 var _invuln := 0.0
+var _heal_audio: AudioStreamPlayer
 var _dead_t := 0.0
 var _knock := Vector3.ZERO
 var _has_target := false
@@ -75,6 +76,10 @@ func _ready() -> void:
 	Figure.set_weapon(visual, weapon)
 	footsteps = Footsteps.new()
 	add_child(footsteps)
+	_heal_audio = AudioStreamPlayer.new()
+	_heal_audio.stream = _make_heal_chime()
+	_heal_audio.volume_db = -10.0
+	add_child(_heal_audio)
 	combat = SwordCombat.new()
 	combat.figure = visual
 	add_child(combat)
@@ -191,6 +196,55 @@ func take_damage(amount: float, dir: Vector3) -> void:
 	health_changed.emit(hp, MAX_HP, true)
 	if hp <= 0.0:
 		_die()
+
+
+## Leczenie (np. podniesione serduszko).
+func heal(amount: float) -> void:
+	if not alive:
+		return
+	hp = minf(hp + amount, MAX_HP)
+	health_changed.emit(hp, MAX_HP, false)
+	_heal_audio.play()
+
+
+## Radosne „plum-plum” przy leczeniu: szybkie wznoszące arpeggio (C–E–G–C)
+## z dzwonkową barwą (sinus + oktawa + lekki alikwot) i krótkim pogłosem z echa.
+func _make_heal_chime() -> AudioStreamWAV:
+	const RATE := 22050
+	const NOTES := [523.25, 659.25, 783.99, 1046.5]
+	const STEP := 0.07
+	var length := int(RATE * 0.75)
+	var buf := PackedFloat32Array()
+	buf.resize(length)
+	for n in NOTES.size():
+		var f: float = NOTES[n]
+		var start := int(n * STEP * RATE)
+		# ostatnia nuta wybrzmiewa dłużej
+		var decay := 7.0 if n == NOTES.size() - 1 else 14.0
+		for i in range(start, length):
+			var t := float(i - start) / RATE
+			var env := (1.0 - exp(-t * 600.0)) * exp(-t * decay)
+			if env < 0.0005 and t > 0.05:
+				break
+			var v := sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.0 * t) * exp(-t * 20.0) \
+				+ 0.12 * sin(TAU * f * 3.0 * t) * exp(-t * 35.0)
+			buf[i] += v * env * 0.32
+	# delikatne echo, żeby nie brzmiało sucho
+	var echo := int(RATE * 0.11)
+	for i in range(echo, length):
+		buf[i] += buf[i - echo] * 0.25
+	var data := PackedByteArray()
+	data.resize(length * 2)
+	for i in length:
+		# łagodne wyciszenie na końcu
+		var fade := clampf(float(length - i) / (RATE * 0.05), 0.0, 1.0)
+		data.encode_s16(i * 2, int(clampf(buf[i] * fade, -1.0, 1.0) * 32767.0 * 0.85))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.stereo = false
+	wav.data = data
+	return wav
 
 
 func _die() -> void:
