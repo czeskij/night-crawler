@@ -28,14 +28,14 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 
 | Klawisz | Akcja |
 |---|---|
-| LPM | idź w kliknięte miejsce (przytrzymanie prowadzi postać za kursorem) |
 | WASD / strzałki | ruch bezpośredni względem kamery |
 | Shift | bieg |
 | Q / E | obrót kamery o 45° |
-| Kółko myszy | przybliżenie i oddalenie |
+| Kółko myszy | zmiana broni (miecz ↔ pistolet) |
+| Ctrl+kółko, − / = | przybliżenie i oddalenie |
 | F | latarka |
 | 1 / 2 | broń w lewej ręce: miecz / pistolet |
-| PPM | miecz: cięcie w stronę kursora, kolejne kliknięcia to combo 3 cięć; pistolet: strzał |
+| LPM | miecz: cięcie w stronę kursora, kolejne kliknięcia to combo 3 cięć; pistolet: strzał |
 | Spacja | Wir: szybki obrót z mieczem, także w biegu (odnowienie 2,5 s) |
 | U | kolor parasola (zapisywany) |
 | V | mgła wolumetryczna wł./wył. |
@@ -56,14 +56,19 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   biały ślad ostrza (wstęga z ostatnich 0,15 s), proceduralny świst, wstrząs kamery przy ciosie kończącym.
 - **Pistolet** (`scripts/pistol_combat.gd`): błyskawiczne uniesienie broni, odrzut, błysk z lufy
   ze światłem oświetlającym ulicę, smuga pocisku do miejsca trafienia (raycast), iskry, łuska i huk z echem.
+  Strzał zadaje 30–40 obrażeń, więc Cień pada po 2–3 trafieniach.
+- **HUD broni** (`scripts/weapon_hud.gd`): biały kwadrat z pikselową ikoną wybranej broni w prawym górnym rogu;
+  odnowienie to poświata znikająca jak wskazówka zegara cofająca się w przeciwną stronę.
+  Mały biały celownik: z mieczem stoi przed graczem w stronę kursora, z pistoletem zastępuje kursor myszy.
 - **Przeciwnicy** (`scripts/enemy.gd`, `scripts/enemy_director.gd`): „Cienie”, czarne jak smoła
   sylwetki bez nóg, z żarzącym się konturem (`shaders/shadow_body.gdshader`), unoszące się w dymie,
   ze świecącymi oczami, czerwoną poświatą i szponami; cięcie szponami zostawia czerwony ślad. Wałęsają się, a gdy zobaczą gracza, gonią go
   (szybciej niż marsz, wolniej niż bieg). Atak jest zapowiedziany zamachem i rozbłyskiem oczu; trafienie
   go przerywa. W okolicy gracza krąży do 8 Cieni (nowe pojawiają się 16–30 m od gracza i krążą wokół niego).
   Trafienie zatrzymuje na chwilę grę (hitstop). Gracz ma 100 HP i odradza się po śmierci.
-- **Ruch** (`scripts/player.gd`): `NavigationAgent3D` z siatką nawigacji wypiekaną przy starcie
-  z kolizji budynków, latarni, aut i drzew. Wypiekanie zajmuje około 0,3 s.
+- **Ruch** (`scripts/player.gd`): gracz chodzi WASD względem kamery, mysz służy do walki.
+  Siatka nawigacji jest wypiekana przy starcie z kolizji budynków, latarni, aut i drzew (około 0,3 s)
+  i prowadzi przechodniów oraz przeciwników.
 - **Wycinanie budynków** (`shaders/building.gdshader`): budynek, który zasłania gracza,
   dostaje dziurę z ditheringu. Pozycja gracza trafia do shadera przez globalny uniform
   `player_position`.

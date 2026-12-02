@@ -1,9 +1,8 @@
-## Kamera izometryczna podążająca za graczem. Obrót Q/E co 45°, zoom kółkiem.
-## Lewy przycisk myszy (klik lub przytrzymanie) wyznacza cel marszu.
+## Kamera izometryczna podążająca za graczem. Obrót Q/E co 45°, zoom Ctrl+kółkiem albo klawiszami −/=.
+## Lewy przycisk myszy to atak w stronę kursora (cięcie albo strzał); ruch jest tylko z klawiatury.
 ## Kamera żyje w SubViewporcie widoku pikselowego (pixel_view.gd) i jest przyciągana do siatki pikseli.
 extends Node3D
 
-signal ground_clicked(position: Vector3, is_new_click: bool)
 signal attack_clicked(position)
 
 const PITCH := deg_to_rad(-50.0)
@@ -14,9 +13,7 @@ var camera: Camera3D
 var distance := 46.0
 var distance_target := 46.0
 var yaw_target := deg_to_rad(45.0)
-var _holding := false
 var _shake := 0.0
-var _hold_timer := 0.0
 
 
 func _ready() -> void:
@@ -66,11 +63,10 @@ func _process(delta: float) -> void:
 	distance = lerpf(distance, distance_target, 1.0 - exp(-8.0 * delta))
 	_update_camera()
 
-	if _holding:
-		_hold_timer -= delta
-		if _hold_timer <= 0.0:
-			_hold_timer = 0.12
-			_emit_click(get_viewport().get_mouse_position(), false)
+
+## Krok przybliżenia (-1) lub oddalenia (1).
+func zoom(step: int) -> void:
+	distance_target = clampf(distance_target + 3.0 * step, 18.0, 80.0)
 
 
 func mouse_to_ground(screen_pos: Vector2):
@@ -80,26 +76,22 @@ func mouse_to_ground(screen_pos: Vector2):
 	return Plane(Vector3.UP, 0.0).intersects_ray(origin, dir)
 
 
-func _emit_click(screen_pos: Vector2, is_new: bool) -> void:
-	var hit = mouse_to_ground(screen_pos)
-	if hit != null:
-		ground_clicked.emit(hit, is_new)
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			attack_clicked.emit(mouse_to_ground(mb.position))
-		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			_holding = mb.pressed
-			_hold_timer = 0.25
-			if mb.pressed:
-				_emit_click(mb.position, true)
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance_target = maxf(18.0, distance_target - 3.0)
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance_target = minf(80.0, distance_target + 3.0)
+		# samo kółko zmienia broń (main.gd), z Ctrl przybliża i oddala
+		elif mb.pressed and mb.ctrl_pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom(-1)
+			get_viewport().set_input_as_handled()
+		elif mb.pressed and mb.ctrl_pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom(1)
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("zoom_in", true):
+		zoom(-1)
+	elif event.is_action_pressed("zoom_out", true):
+		zoom(1)
 	elif event.is_action_pressed("rotate_left"):
 		yaw_target += PI / 4.0
 	elif event.is_action_pressed("rotate_right"):
