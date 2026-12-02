@@ -31,11 +31,11 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 | WASD / strzałki | ruch bezpośredni względem kamery |
 | Shift | bieg |
 | Q / E | obrót kamery o 45° |
-| Kółko myszy | zmiana broni (miecz ↔ pistolet) |
+| Kółko myszy | zmiana broni (miecz → pistolet → strzelba) |
 | Ctrl+kółko, − / = | przybliżenie i oddalenie |
 | F | latarka |
-| 1 / 2 | broń w lewej ręce: miecz / pistolet |
-| LPM | miecz: cięcie w stronę kursora, kolejne kliknięcia to combo 3 cięć; pistolet: strzał |
+| 1 / 2 / 3 | broń w lewej ręce: miecz / pistolet / strzelba |
+| LPM | miecz: cięcie w stronę kursora, kolejne kliknięcia to combo 3 cięć; pistolet: strzał; strzelba: 7 śrucin w wachlarzu |
 | Spacja | Wir: szybki obrót z mieczem, także w biegu (odnowienie 2,5 s) |
 | U | kolor parasola (zapisywany) |
 | V | mgła wolumetryczna wł./wył. |
@@ -57,9 +57,14 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 - **Pistolet** (`scripts/pistol_combat.gd`): błyskawiczne uniesienie broni, odrzut, błysk z lufy
   ze światłem oświetlającym ulicę, smuga pocisku do miejsca trafienia (raycast), iskry, łuska i huk z echem.
   Strzał zadaje 30–40 obrażeń, więc Cień pada po 2–3 trafieniach.
+- **Strzelba** (`scripts/shotgun_combat.gd`, rozszerza pistolet) z dźwignią w stylu Winchestera 1887:
+  7 śrucin naraz rozchodzących się ciasno w trójkąt (wachlarz 20°, zasięg 18 m), po 12–16 obrażeń każda, strzał co 0,4 s.
+  Mocny odrzut i błysk, głęboki huk z echem, a po strzale przeładowanie „flipem”: broń robi pełny obrót
+  wokół dłoni (lufa najpierw w dół), dźwignia otwiera się w locie, czerwona łuska wylatuje w górę, a po powrocie
+  zamek domyka się ciężkim „czk-CZAK”. Całość trwa 0,36 s, więc mieści się w przerwie między strzałami.
 - **HUD broni** (`scripts/weapon_hud.gd`): biały kwadrat z pikselową ikoną wybranej broni w prawym górnym rogu;
   odnowienie to poświata znikająca jak wskazówka zegara cofająca się w przeciwną stronę.
-  Mały biały celownik: z mieczem stoi przed graczem w stronę kursora, z pistoletem zastępuje kursor myszy.
+  Mały biały celownik: z mieczem stoi przed graczem w stronę kursora, z bronią palną zastępuje kursor myszy.
 - **Przeciwnicy** (`scripts/enemy.gd`, `scripts/enemy_director.gd`): „Cienie”, czarne jak smoła
   sylwetki bez nóg, z żarzącym się konturem (`shaders/shadow_body.gdshader`), unoszące się w dymie,
   ze świecącymi oczami, czerwoną poświatą i szponami; cięcie szponami zostawia czerwony ślad. Wałęsają się, a gdy zobaczą gracza, gonią go

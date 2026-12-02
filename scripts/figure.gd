@@ -1,5 +1,5 @@
 ## Prosta proceduralna sylwetka: płaszcz, nogi i ręce na zawiasach, opcjonalnie parasol,
-## kaptur zamiast twarzy i broń (miecz albo pistolet) w wolnej, lewej ręce.
+## kaptur zamiast twarzy i broń (miecz, pistolet albo strzelba) w wolnej, lewej ręce.
 ## Postać patrzy w -Z; prawa ręka (+X) trzyma parasol, lewa (-X) broń.
 extends RefCounted
 
@@ -17,8 +17,8 @@ const UMBRELLA_ARM := 0.7
 ## środek czaszy parasola: nad głową, żeby z kamery nigdy nie było widać twarzy
 const CANOPY_POS := Vector3(0.03, 2.1, -0.04)
 
-enum Weapon { NONE, SWORD, PISTOL }
-const WEAPON_NAMES := ["brak", "miecz", "pistolet"]
+enum Weapon { NONE, SWORD, PISTOL, SHOTGUN }
+const WEAPON_NAMES := ["brak", "miecz", "pistolet", "strzelba"]
 
 
 static func mat(color: Color, rough := 0.5, metal := 0.0) -> StandardMaterial3D:
@@ -345,6 +345,32 @@ static func set_weapon(figure: Node3D, kind: int) -> void:
 			var gun := mat(Color(0.42, 0.44, 0.48), 0.35, 0.4)
 			_mesh(w, _box(Vector3(0.05, 0.14, 0.07)), dark, Vector3(0, -0.04, 0.02), Vector3(0.25, 0, 0))
 			_mesh(w, _box(Vector3(0.065, 0.08, 0.3)), gun, Vector3(0, 0.04, -0.09))
+		Weapon.SHOTGUN:
+			w.rotation.x = -0.95
+			# w stylu Winchestera 1887: oksydowana stal, orzechowe drewno, dźwignia z pętlą
+			var blued := mat(Color(0.3, 0.33, 0.4), 0.3, 0.45)
+			var wood := mat(Color(0.36, 0.19, 0.08), 0.55)
+			# wysoka komora z garbem zamka na górze
+			_mesh(w, _box(Vector3(0.062, 0.11, 0.2)), blued, Vector3(0, 0.05, -0.09))
+			_mesh(w, _box(Vector3(0.05, 0.03, 0.09)), blued, Vector3(0, 0.115, -0.04))
+			# długa lufa i pod nią magazynek rurowy prawie do wylotu, spięte obejmą
+			_mesh(w, _cyl(0.02, 0.02, 0.52, 6), blued, Vector3(0, 0.08, -0.45), along)
+			_mesh(w, _cyl(0.016, 0.016, 0.44, 6), dark, Vector3(0, 0.038, -0.41), along)
+			_mesh(w, _box(Vector3(0.05, 0.075, 0.02)), blued, Vector3(0, 0.06, -0.62))
+			# krótkie łoże tuż przed komorą
+			_mesh(w, _box(Vector3(0.062, 0.06, 0.15)), wood, Vector3(0, 0.05, -0.265))
+			# prosta szyjka kolby nad dłonią i opadająca kolba
+			_mesh(w, _box(Vector3(0.045, 0.07, 0.13)), wood, Vector3(0, 0.035, 0.06), Vector3(-0.2, 0, 0))
+			_mesh(w, _box(Vector3(0.052, 0.13, 0.22)), wood, Vector3(0, 0.0, 0.22), Vector3(-0.1, 0, 0))
+			# dźwignia na osi z przodu spodu komory: kabłąk spustu i pętla wokół dłoni
+			var lever := Node3D.new()
+			lever.name = "Lever"
+			lever.position = Vector3(0, -0.005, -0.15)
+			w.add_child(lever)
+			_mesh(lever, _box(Vector3(0.018, 0.018, 0.17)), blued, Vector3(0, 0, 0.085))
+			_mesh(lever, _box(Vector3(0.018, 0.05, 0.018)), blued, Vector3(0, -0.03, 0.06))
+			_mesh(lever, _box(Vector3(0.018, 0.018, 0.13)), blued, Vector3(0, -0.075, 0.15))
+			_mesh(lever, _box(Vector3(0.018, 0.075, 0.018)), blued, Vector3(0, -0.04, 0.215))
 
 
 ## Animacja chodu i biegu. Zwraca nową fazę (pełny cykl 2*PI = dwa kroki).

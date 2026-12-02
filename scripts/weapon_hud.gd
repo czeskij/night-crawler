@@ -1,5 +1,5 @@
 ## HUD broni: biały kwadrat z ikoną wybranej broni w prawym górnym rogu oraz mały
-## celownik: z mieczem stoi przed graczem w stronę kursora, z pistoletem zastępuje kursor.
+## celownik: z mieczem stoi przed graczem w stronę kursora, z bronią palną zastępuje kursor.
 ## Odnowienie broni to lekka poświata w kwadracie, która znika jak wskazówka zegara
 ## cofająca się w przeciwną stronę (krawędź jedzie od kąta pełnego do godziny 12).
 ## Rysowane w jednostkach bazowych ekranu, czyli w pikselach renderu, więc wszystko
@@ -60,12 +60,14 @@ func _ratio() -> float:
 			return player.combat.cooldown_ratio()
 		Figure.Weapon.PISTOL:
 			return player.gun.cooldown_ratio()
+		Figure.Weapon.SHOTGUN:
+			return player.shotgun.cooldown_ratio()
 	return 0.0
 
 
 func _update_aim() -> void:
 	_aim_visible = false
-	var pistol: bool = player.weapon == Figure.Weapon.PISTOL
+	var pistol: bool = player.weapon in [Figure.Weapon.PISTOL, Figure.Weapon.SHOTGUN]
 	# z pistoletem celownik zastępuje kursor systemowy, więc ten chowamy
 	var mode := Input.MOUSE_MODE_HIDDEN if pistol and player.alive and visible else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
@@ -200,6 +202,20 @@ func _draw_icon(c: Vector2, kind: int) -> void:
 				_px(q.x - 1, q.y - 1, 3, 1, col)
 				_px(q.x + 1, q.y, 1, 2, col)
 				_px(q.x - 1, q.y + 2, 3, 1, col)
+			Figure.Weapon.SHOTGUN:
+				# strzelba z dźwignią: lufa i pod nią magazynek, łoże, wysoka komora,
+				# kolba opadająca w lewo i pętla dźwigni pod komorą
+				_px(q.x - 3, q.y - 4, 15, 1, col)
+				_px(q.x - 3, q.y - 2, 12, 1, col)
+				_px(q.x + 8, q.y - 4, 1, 3, col)
+				_px(q.x - 3, q.y - 3, 4, 2, col)
+				_px(q.x - 7, q.y - 5, 4, 5, col)
+				_px(q.x - 13, q.y - 4, 6, 3, col)
+				_px(q.x - 13, q.y - 1, 3, 2, col)
+				_px(q.x - 7, q.y, 5, 1, col)
+				_px(q.x - 7, q.y + 2, 5, 1, col)
+				_px(q.x - 7, q.y, 1, 3, col)
+				_px(q.x - 3, q.y, 1, 3, col)
 	# cień rysujemy pod spodem, a na ikonie pistoletu wycinamy ciemną szczelinę zamka
 	if kind == Figure.Weapon.PISTOL:
 		_px(c.x - 6, c.y - 3, 11, 1, FILL)
