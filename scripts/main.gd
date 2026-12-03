@@ -90,11 +90,13 @@ func _ready() -> void:
 	player.camera = rig.camera
 	rig.attack_clicked.connect(func(point) -> void:
 		if not player.attack_at(point):
-			_show_toast("atak: wybierz miecz (1) albo pistolet (2)"))
+			_show_toast("atak: wybierz miecz (1), pistolet (2) albo strzelbę (3)"))
 	player.combat.impact.connect(rig.shake)
 	player.gun.impact.connect(rig.shake)
+	player.shotgun.impact.connect(rig.shake)
 	player.combat.hit_landed.connect(_on_hit_landed)
 	player.gun.hit_landed.connect(_on_hit_landed)
+	player.shotgun.hit_landed.connect(_on_hit_landed)
 
 	director = EnemyDirector.new()
 	director.player = player
@@ -177,6 +179,7 @@ func _setup_input() -> void:
 	_add_key("skill", [KEY_SPACE])
 	_add_key("weapon_1", [KEY_1])
 	_add_key("weapon_2", [KEY_2])
+	_add_key("weapon_3", [KEY_3])
 	_add_key("fullscreen", [KEY_F11])
 
 
@@ -260,7 +263,7 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "WASD / strzałki – ruch\nShift – bieg\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 – zmiana broni\n\nQ / E – obrót kamery\nCtrl+kółko lub −/= – przybliżenie\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
+	help.text = "WASD / strzałki – ruch\nShift – bieg\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nQ / E – obrót kamery\nCtrl+kółko lub −/= – przybliżenie\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
 	layer.add_child(help)
 
 	# kwadrat z bronią (prawy górny róg) i celownik przed graczem
@@ -353,6 +356,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		player.select_weapon(Figure.Weapon.SWORD)
 	elif event.is_action_pressed("weapon_2"):
 		player.select_weapon(Figure.Weapon.PISTOL)
+	elif event.is_action_pressed("weapon_3"):
+		player.select_weapon(Figure.Weapon.SHOTGUN)
 	elif event.is_action_pressed("toggle_palette"):
 		view.palette_enabled = not view.palette_enabled
 	elif event.is_action_pressed("fullscreen"):

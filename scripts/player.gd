@@ -7,6 +7,7 @@ const Figure = preload("res://scripts/figure.gd")
 const Footsteps = preload("res://scripts/footsteps.gd")
 const SwordCombat = preload("res://scripts/sword_combat.gd")
 const PistolCombat = preload("res://scripts/pistol_combat.gd")
+const ShotgunCombat = preload("res://scripts/shotgun_combat.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
 const UMBRELLA_COLORS := [
@@ -39,6 +40,7 @@ var flashlight: SpotLight3D
 var footsteps: Node
 var combat: Node
 var gun: Node
+var shotgun: Node
 ## kamera z widoku pikselowego (żyje w SubViewporcie, więc nie ma jej w get_viewport())
 var camera: Camera3D
 var rim: OmniLight3D
@@ -81,6 +83,9 @@ func _ready() -> void:
 	gun = PistolCombat.new()
 	gun.figure = visual
 	add_child(gun)
+	shotgun = ShotgunCombat.new()
+	shotgun.figure = visual
+	add_child(shotgun)
 
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 0.6
@@ -140,7 +145,7 @@ func select_weapon(kind: int) -> void:
 
 ## Następna (step = 1) lub poprzednia (step = -1) broń, w kółko.
 func cycle_weapon(step: int) -> void:
-	var kinds := [Figure.Weapon.SWORD, Figure.Weapon.PISTOL]
+	var kinds := [Figure.Weapon.SWORD, Figure.Weapon.PISTOL, Figure.Weapon.SHOTGUN]
 	var i := maxi(kinds.find(weapon), 0)
 	select_weapon(kinds[posmod(i + step, kinds.size())])
 
@@ -157,6 +162,10 @@ func attack_at(point) -> bool:
 		Figure.Weapon.PISTOL:
 			_has_target = false
 			gun.fire(_dir_to(point))
+			return true
+		Figure.Weapon.SHOTGUN:
+			_has_target = false
+			shotgun.fire(_dir_to(point))
 			return true
 	return false
 
@@ -277,7 +286,7 @@ func _physics_process(delta: float) -> void:
 	var speed := walk_speed * (run_multiplier if running else 1.0)
 	var target_vel := dir * speed
 	# cios z miejsca blokuje ruch; Wir (mobile) pozwala dalej iść i biec
-	var attacking: bool = (combat.active and not combat.mobile) or gun.active
+	var attacking: bool = (combat.active and not combat.mobile) or gun.active or shotgun.active
 	if attacking:
 		# w trakcie ciosu postać nie idzie, tylko robi krótki wypad do przodu
 		_has_target = false
@@ -298,7 +307,8 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	if dir != Vector3.ZERO and not attacking:
 		gun.cancel_aim()
-	if flat.length() > 0.3 and not combat.active and not gun.aiming:
+		shotgun.cancel_aim()
+	if flat.length() > 0.3 and not combat.active and not gun.aiming and not shotgun.aiming:
 		var yaw := atan2(-flat.x, -flat.y)
 		visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-12.0 * delta))
 	if camera:
@@ -308,6 +318,7 @@ func _physics_process(delta: float) -> void:
 	_phase = Figure.animate(visual, _phase, 0.0 if attacking else flat.length(), delta, walk_speed, walk_speed * run_multiplier)
 	combat.update(delta)
 	gun.update(delta)
+	shotgun.update(delta)
 	var step := Figure.step_index(_phase)
 	if step != _step:
 		_step = step

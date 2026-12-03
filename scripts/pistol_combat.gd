@@ -24,6 +24,16 @@ const MUZZLE := Vector3(0, 0.04, -0.27)
 const WEAPON_REST_X := -0.95
 const TRACER_LIFE := 0.07
 
+## parametry, które podklasy (strzelba) nadpisują w _init
+var fire_delay := FIRE_DELAY
+var max_range := RANGE
+var muzzle_offset := MUZZLE
+var weapon_rest_x := WEAPON_REST_X
+## mnożnik odrzutu w pozie (strzelba kopie mocniej)
+var recoil_scale := 1.0
+var volume_db := -5.0
+var shake := 0.35
+
 var figure: Node3D
 var active: bool:
 	get:
@@ -129,7 +139,7 @@ func _ready() -> void:
 		_shots.append(_make_shot(rng))
 	_audio = AudioStreamPlayer.new()
 	_audio.max_polyphony = 4
-	_audio.volume_db = -5.0
+	_audio.volume_db = volume_db
 	add_child(_audio)
 
 
@@ -137,7 +147,7 @@ func _ready() -> void:
 func fire(dir: Vector3) -> bool:
 	if _cooldown > 0.0:
 		return false
-	_cooldown = FIRE_DELAY
+	_cooldown = fire_delay
 	dir.y = 0.0
 	if dir.length() > 0.01:
 		_yaw = atan2(-dir.x, -dir.z)
@@ -152,7 +162,7 @@ func fire(dir: Vector3) -> bool:
 
 ## Ile zostało z przerwy między strzałami: 1 tuż po strzale, 0 gdy można strzelać.
 func cooldown_ratio() -> float:
-	return _cooldown / FIRE_DELAY
+	return _cooldown / fire_delay
 
 
 ## Ruch gracza kończy celowanie (broń opada).
@@ -191,14 +201,14 @@ func _apply_pose() -> void:
 	var arm := chest.get_node("ArmL") as Node3D
 	var holder := arm.get_node("End/Weapon") as Node3D
 	var w := _weight
-	var r := _recoil
+	var r := _recoil * recoil_scale
 	# bokiem do celu: lewy bark do przodu, ręka wyprostowana na wprost
 	var chest_y := -0.45 + r * 0.08
 	chest.rotation.y = lerpf(chest.rotation.y, chest_y, w)
 	var aim := Vector3(PI / 2.0 + r * 0.5, -chest_y - 0.06, 0.0)
 	arm.rotation = arm.rotation.lerp(aim, w)
 	# lufa w przedłużeniu ręki, odrzut zadziera ją dodatkowo
-	holder.rotation.x = lerpf(0.0, -PI / 2.0 - WEAPON_REST_X - r * 0.35, w)
+	holder.rotation.x = lerpf(0.0, -PI / 2.0 - weapon_rest_x - r * 0.35, w)
 	body.rotation.x = lerpf(body.rotation.x, 0.03 + r * 0.07, w)
 	if active:
 		var leg_l := pelvis.get_node("LegL") as Node3D
@@ -212,38 +222,61 @@ func _shoot() -> void:
 	if holder.get_child_count() == 0:
 		return
 	var weapon := holder.get_child(holder.get_child_count() - 1) as Node3D
-	var muzzle := weapon.global_transform * MUZZLE
+	var muzzle := weapon.global_transform * muzzle_offset
 	var dir := Vector3(-sin(_yaw), 0, -cos(_yaw))
 
 	var space := figure.get_world_3d().direct_space_state
 	# promień od środka postaci, nie od lufy: przeciwnik tuż obok ma lufę już w sobie,
 	# a promień startujący wewnątrz bryły by go nie trafił
 	var origin := Vector3(figure.global_position.x, muzzle.y, figure.global_position.z)
-	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * RANGE, 1 | 4 | 8)
-	var hit := space.intersect_ray(q)
-	var end: Vector3 = hit.position if hit else muzzle + dir * RANGE
+	var landed := false
+	for d: Vector3 in _pellet_dirs(dir):
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * max_range, 1 | 4 | 8)
+		var hit := space.intersect_ray(q)
+		var end: Vector3 = hit.position if hit else muzzle + d * max_range
+		_tracers.append([muzzle + d * 0.25, end, _clock])
+		if hit:
+			var col: Object = hit.collider
+			if col and col.is_in_group("enemies"):
+				col.hit(randf_range(DAMAGE_MIN, DAMAGE_MAX) * _damage_scale(), d, KNOCKBACK * _damage_scale())
+				_sparks(end, -d, Color(1.0, 0.2, 0.1), Color(0.3, 0.02, 0.02))
+				landed = true
+			else:
+				_sparks(end, hit.normal)
+	if landed:
+		hit_landed.emit(0.4)
 
 	_flash.global_position = muzzle + dir * 0.12
-	_flash.scale = Vector3.ONE * randf_range(0.8, 1.2)
+	_flash.scale = Vector3.ONE * randf_range(0.8, 1.2) * _flash_scale()
 	_flash.visible = true
 	_flash_light.global_position = muzzle + dir * 0.3
 	_flash_light.visible = true
 	_flash_time = 0.0
-	_tracers.append([muzzle + dir * 0.25, end, _clock])
-	if hit:
-		var col: Object = hit.collider
-		if col and col.is_in_group("enemies"):
-			col.hit(randf_range(DAMAGE_MIN, DAMAGE_MAX), dir, KNOCKBACK)
-			_sparks(end, -dir, Color(1.0, 0.2, 0.1), Color(0.3, 0.02, 0.02))
-			hit_landed.emit(0.4)
-		else:
-			_sparks(end, hit.normal)
-	_eject_casing(weapon)
+	_after_shot(weapon)
 
 	_audio.stream = _shots[randi() % _shots.size()]
 	_audio.pitch_scale = randf_range(0.95, 1.05)
 	_audio.play()
-	impact.emit(0.35)
+	impact.emit(shake)
+
+
+## Kierunki pocisków jednego strzału; pistolet strzela jednym prosto.
+func _pellet_dirs(dir: Vector3) -> Array[Vector3]:
+	return [dir]
+
+
+## Mnożnik obrażeń i odrzutu jednego pocisku względem pistoletu.
+func _damage_scale() -> float:
+	return 1.0
+
+
+func _flash_scale() -> float:
+	return 1.0
+
+
+## Po strzale: pistolet od razu wyrzuca łuskę.
+func _after_shot(weapon: Node3D) -> void:
+	_eject_casing(weapon)
 
 
 func _update_effects(delta: float) -> void:
@@ -307,17 +340,22 @@ func _update_effects(delta: float) -> void:
 			_casings.remove_at(i)
 
 
-func _eject_casing(weapon: Node3D) -> void:
+## local_pos: miejsce wylotu w układzie broni; velocity: prędkość w układzie broni
+## (zero = domyślnie w bok i w górę, od strony zamka pistoletu).
+func _eject_casing(weapon: Node3D, mesh: Mesh = null, material: Material = null,
+		local_pos := Vector3(0, 0.09, -0.08), velocity := Vector3.ZERO) -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _casing_mesh
-	mi.material_override = _casing_mat
+	mi.mesh = mesh if mesh else _casing_mesh
+	mi.material_override = material if material else _casing_mat
 	mi.top_level = true
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	var xf := weapon.global_transform
-	mi.global_transform = Transform3D(xf.basis, xf * Vector3(0, 0.09, -0.08))
+	mi.global_transform = Transform3D(xf.basis, xf * local_pos)
 	# wylatuje w bok i w górę, od strony zamka
 	var out := (-xf.basis.x).normalized() * randf_range(1.6, 2.4) + Vector3(0, randf_range(2.2, 3.0), 0)
+	if velocity != Vector3.ZERO:
+		out = xf.basis.orthonormalized() * velocity
 	_casings.append([mi, out, 0.0, randf_range(15.0, 25.0)])
 
 
