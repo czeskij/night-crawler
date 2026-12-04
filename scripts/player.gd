@@ -2,6 +2,7 @@
 ## Postać jak z plakatu: czarny płaszcz z postawionym kołnierzem, fedora, twarz w cieniu
 ## ze świecącymi oczami, parasol nad głową; w lewej ręce broń.
 ## Kolor parasola (jedyna personalizacja) i wybrana broń zapisują się w user://settings.cfg.
+class_name Player
 extends CharacterBody3D
 
 const Figure = preload("res://scripts/figure.gd")
@@ -12,14 +13,14 @@ const ShotgunCombat = preload("res://scripts/shotgun_combat.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
 const UMBRELLA_COLORS := [
-	["bordowy", Color(0.55, 0.04, 0.07)],
-	["czarny", Color(0.03, 0.03, 0.035)],
-	["neonowy róż", Color(0.85, 0.1, 0.45)],
-	["cyjan", Color(0.05, 0.6, 0.75)],
-	["żółty", Color(0.85, 0.65, 0.08)],
-	["butelkowa zieleń", Color(0.04, 0.32, 0.18)],
-	["fiolet", Color(0.3, 0.15, 0.7)],
-	["biały", Color(0.8, 0.82, 0.86)],
+	{"name": "bordowy", "color": Color(0.55, 0.04, 0.07)},
+	{"name": "czarny", "color": Color(0.03, 0.03, 0.035)},
+	{"name": "neonowy róż", "color": Color(0.85, 0.1, 0.45)},
+	{"name": "cyjan", "color": Color(0.05, 0.6, 0.75)},
+	{"name": "żółty", "color": Color(0.85, 0.65, 0.08)},
+	{"name": "butelkowa zieleń", "color": Color(0.04, 0.32, 0.18)},
+	{"name": "fiolet", "color": Color(0.3, 0.15, 0.7)},
+	{"name": "biały", "color": Color(0.8, 0.82, 0.86)},
 ]
 
 signal avatar_changed(message: String)
@@ -47,9 +48,9 @@ var agent: NavigationAgent3D
 var visual: Node3D
 var flashlight: SpotLight3D
 var footsteps: Node
-var combat: Node
-var gun: Node
-var shotgun: Node
+## bronie gracza: rodzaj (Figure.Weapon) -> WeaponCombat; wszystkie żyją cały czas,
+## bo efekty (smugi, łuski, opadanie ręki) trwają jeszcze po zmianie broni
+var weapons := {}
 ## kamera z widoku pikselowego (żyje w SubViewporcie, więc nie ma jej w get_viewport())
 var camera: Camera3D
 var rim: OmniLight3D
@@ -70,8 +71,8 @@ var _step := 0
 
 
 func _ready() -> void:
-	collision_layer = 2
-	collision_mask = 1 | 8
+	collision_layer = Layers.PLAYER
+	collision_mask = Layers.WORLD | Layers.ENEMY
 	spawn_point = position
 	floor_max_angle = deg_to_rad(50)
 
@@ -84,20 +85,19 @@ func _ready() -> void:
 	add_child(shape)
 
 	_load_settings()
-	visual = Figure.build(Color(0.1, 0.1, 0.13), UMBRELLA_COLORS[umbrella_index][1], false, false, true)
+	visual = Figure.build(Color(0.1, 0.1, 0.13), UMBRELLA_COLORS[umbrella_index].color, Figure.Look.NOIR)
 	add_child(visual)
 	Figure.set_weapon(visual, weapon)
 	footsteps = Footsteps.new()
 	add_child(footsteps)
-	combat = SwordCombat.new()
-	combat.figure = visual
-	add_child(combat)
-	gun = PistolCombat.new()
-	gun.figure = visual
-	add_child(gun)
-	shotgun = ShotgunCombat.new()
-	shotgun.figure = visual
-	add_child(shotgun)
+	weapons = {
+		Figure.Weapon.SWORD: SwordCombat.new(),
+		Figure.Weapon.PISTOL: PistolCombat.new(),
+		Figure.Weapon.SHOTGUN: ShotgunCombat.new(),
+	}
+	for w: WeaponCombat in weapons.values():
+		w.figure = visual
+		add_child(w)
 
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 0.6
@@ -143,9 +143,9 @@ func toggle_flashlight() -> void:
 
 func cycle_umbrella_color() -> void:
 	umbrella_index = (umbrella_index + 1) % UMBRELLA_COLORS.size()
-	Figure.set_umbrella_color(visual, UMBRELLA_COLORS[umbrella_index][1])
+	Figure.set_umbrella_color(visual, UMBRELLA_COLORS[umbrella_index].color)
 	_save_settings()
-	avatar_changed.emit("parasol: %s" % UMBRELLA_COLORS[umbrella_index][0])
+	avatar_changed.emit("parasol: %s" % UMBRELLA_COLORS[umbrella_index].name)
 
 
 func select_weapon(kind: int) -> void:
@@ -157,40 +157,38 @@ func select_weapon(kind: int) -> void:
 
 ## Następna (step = 1) lub poprzednia (step = -1) broń, w kółko.
 func cycle_weapon(step: int) -> void:
-	var kinds := [Figure.Weapon.SWORD, Figure.Weapon.PISTOL, Figure.Weapon.SHOTGUN]
+	var kinds := weapons.keys()
 	var i := maxi(kinds.find(weapon), 0)
 	select_weapon(kinds[posmod(i + step, kinds.size())])
+
+
+## Wybrana broń albo null, gdy postać nie ma żadnej.
+func current_weapon() -> WeaponCombat:
+	return weapons.get(weapon)
 
 
 ## Podstawowy atak w stronę punktu na ziemi: cięcie (combo) albo strzał.
 func attack_at(point) -> bool:
 	if not alive:
 		return true
-	match weapon:
-		Figure.Weapon.SWORD:
-			_has_target = false
-			combat.attack(_dir_to(point))
-			return true
-		Figure.Weapon.PISTOL:
-			_has_target = false
-			gun.fire(_dir_to(point))
-			return true
-		Figure.Weapon.SHOTGUN:
-			_has_target = false
-			shotgun.fire(_dir_to(point))
-			return true
-	return false
+	var w := current_weapon()
+	if w == null:
+		return false
+	_has_target = false
+	w.attack(_dir_to(point))
+	return true
 
 
 ## Umiejętność „Wir”.
 func skill_at(point) -> bool:
 	if not alive:
 		return true
-	if weapon != Figure.Weapon.SWORD:
+	var w := current_weapon()
+	if w == null or not w.has_skill():
 		return false
 	# Wir nie przerywa marszu: kręci się w kierunku ruchu albo w stronę kursora
 	var flat := Vector3(velocity.x, 0, velocity.z)
-	return combat.skill(flat.normalized() if flat.length() > 0.5 else _dir_to(point))
+	return w.skill(flat.normalized() if flat.length() > 0.5 else _dir_to(point))
 
 
 func _dir_to(point) -> Vector3:
@@ -231,7 +229,7 @@ func _respawn() -> void:
 	velocity = Vector3.ZERO
 	_knock = Vector3.ZERO
 	_invuln = 1.5
-	var body := visual.get_node("Body") as Node3D
+	var body := Figure.rig(visual).body
 	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
 	health_changed.emit(hp, MAX_HP, false)
@@ -241,7 +239,7 @@ func _respawn() -> void:
 ## Upadek: postać przewraca się na plecy, parasol wypada z ręki.
 func _dead_process(delta: float) -> void:
 	_dead_t += delta
-	var body := visual.get_node("Body") as Node3D
+	var body := Figure.rig(visual).body
 	var k := clampf(_dead_t / 0.5, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 3.0)
 	body.rotation.x = lerpf(0.0, 1.45, k)
@@ -317,7 +315,11 @@ func _physics_process(delta: float) -> void:
 				dir = to_next.normalized()
 
 	# cios z miejsca blokuje ruch; Wir (mobile) pozwala dalej iść i biec
-	var attacking: bool = (combat.active and not combat.mobile) or gun.active or shotgun.active
+	var attacking := false
+	var lunge := Vector3.ZERO
+	for w: WeaponCombat in weapons.values():
+		attacking = attacking or w.blocks_movement()
+		lunge += w.lunge_velocity()
 	# biegnie tylko wtedy, gdy faktycznie się porusza i ma na to siłę
 	var running := Input.is_action_pressed("run") and dir != Vector3.ZERO and not attacking and not exhausted
 	_update_stamina(running, delta)
@@ -326,7 +328,6 @@ func _physics_process(delta: float) -> void:
 	if attacking:
 		# w trakcie ciosu postać nie idzie, tylko robi krótki wypad do przodu
 		_has_target = false
-		var lunge: Vector3 = combat.lunge_velocity()
 		velocity.x = lunge.x
 		velocity.z = lunge.z
 	else:
@@ -342,9 +343,13 @@ func _physics_process(delta: float) -> void:
 
 	var flat := Vector2(velocity.x, velocity.z)
 	if dir != Vector3.ZERO and not attacking:
-		gun.cancel_aim()
-		shotgun.cancel_aim()
-	if flat.length() > 0.3 and not combat.active and not gun.aiming and not shotgun.aiming:
+		for w: WeaponCombat in weapons.values():
+			w.on_owner_moved()
+	# cios albo celowanie same ustawiają zwrot postaci
+	var facing_held := false
+	for w: WeaponCombat in weapons.values():
+		facing_held = facing_held or w.holds_facing()
+	if flat.length() > 0.3 and not facing_held:
 		var yaw := atan2(-flat.x, -flat.y)
 		visual.rotation.y = lerp_angle(visual.rotation.y, yaw, 1.0 - exp(-12.0 * delta))
 	if camera:
@@ -352,9 +357,8 @@ func _physics_process(delta: float) -> void:
 		to_cam.y = 0.0
 		rim.global_position = global_position + to_cam.normalized() * 1.3 + Vector3(0, 1.5, 0)
 	_phase = Figure.animate(visual, _phase, 0.0 if attacking else flat.length(), delta, walk_speed, walk_speed * run_multiplier)
-	combat.update(delta)
-	gun.update(delta)
-	shotgun.update(delta)
+	for w: WeaponCombat in weapons.values():
+		w.update(delta)
 	var step := Figure.step_index(_phase)
 	if step != _step:
 		_step = step

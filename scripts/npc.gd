@@ -18,14 +18,15 @@ func setup(rng: RandomNumberGenerator) -> void:
 	var umbrellas := [Color(0.03, 0.03, 0.03), Color(0.03, 0.03, 0.03), Color(0.05, 0.1, 0.35),
 		Color(0.7, 0.6, 0.05), Color(0.05, 0.3, 0.1), Color(0.5, 0.5, 0.55)]
 	var umb = umbrellas[rng.randi() % umbrellas.size()] if rng.randf() < 0.75 else null
-	visual = Figure.build(coats[rng.randi() % coats.size()], umb, rng.randf() < 0.2)
+	visual = Figure.build(coats[rng.randi() % coats.size()], umb,
+		Figure.Look.HAT if rng.randf() < 0.2 else Figure.Look.PLAIN)
 	visual.scale = Vector3.ONE * rng.randf_range(0.92, 1.06)
 	_wait = rng.randf_range(0.5, 3.0)
 
 
 func _ready() -> void:
-	collision_layer = 4
-	collision_mask = 1
+	collision_layer = Layers.NPC
+	collision_mask = Layers.WORLD
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.3

@@ -5,7 +5,6 @@ extends Node3D
 
 signal killed_changed(count: int)
 
-const Enemy = preload("res://scripts/enemy.gd")
 
 @export var max_enemies := 8
 @export var spawn_interval := 2.5
@@ -16,7 +15,7 @@ const MAX_DIST := 30.0
 ## dalej niż to Cień jest zabierany (i zastąpiony bliżej)
 const DESPAWN_DIST := 55.0
 
-var player: Node3D
+var player: Player
 var killed := 0
 var _timer := 1.0
 
@@ -25,11 +24,11 @@ func _physics_process(delta: float) -> void:
 	_timer -= delta
 	if _timer > 0.0:
 		return
-	if not player or not player.get("alive"):
+	if not player or not player.alive:
 		_timer = 0.5
 		return
 	var alive := 0
-	for e in get_tree().get_nodes_in_group("enemies"):
+	for e: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if not e.is_alive():
 			continue
 		if e.global_position.distance_to(player.global_position) > DESPAWN_DIST:
@@ -44,7 +43,7 @@ func _physics_process(delta: float) -> void:
 		spawn(p)
 
 
-func spawn(pos: Vector3) -> Node:
+func spawn(pos: Vector3) -> Enemy:
 	var e := Enemy.new()
 	e.target = player
 	e.position = pos + Vector3(0, 0.1, 0)

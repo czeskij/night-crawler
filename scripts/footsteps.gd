@@ -28,8 +28,8 @@ func play(running := false) -> void:
 
 func _make_step(rng: RandomNumberGenerator) -> AudioStreamWAV:
 	var length := int(MIX_RATE * 0.22)
-	var data := PackedByteArray()
-	data.resize(length * 2)
+	var out := PackedFloat32Array()
+	out.resize(length)
 	var thump_hz := rng.randf_range(70.0, 95.0)
 	var splash_delay := rng.randf_range(0.008, 0.02)
 	var lp := 0.0
@@ -51,11 +51,5 @@ func _make_step(rng: RandomNumberGenerator) -> AudioStreamWAV:
 		if rng.randf() < 0.0012 and t < 0.12:
 			drop = rng.randf_range(0.15, 0.3)
 		drop *= 0.9
-		var s := clampf(thump + splash + drop * n, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 32767.0 * 0.8))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = MIX_RATE
-	wav.stereo = false
-	wav.data = data
-	return wav
+		out[i] = thump + splash + drop * n
+	return Synth.to_wav(out, MIX_RATE, 0.8)

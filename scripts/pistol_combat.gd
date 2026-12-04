@@ -2,10 +2,7 @@
 ## odrzut wybijający rękę w górę, chwila celowania i opuszczenie.
 ## Efekty: błysk z lufy ze światłem (oświetla deszcz), smuga pocisku, iskry w miejscu
 ## trafienia, wylatująca łuska, huk z echem odbitym od kamienic.
-extends Node
-
-signal impact(strength: float)
-signal hit_landed(strength: float)
+extends WeaponCombat
 
 ## obrażenia strzału losowane z zakresu: Cień (70 HP) pada po 2–3 trafieniach
 const DAMAGE_MIN := 30.0
@@ -34,7 +31,6 @@ var recoil_scale := 1.0
 var volume_db := -5.0
 var shake := 0.35
 
-var figure: Node3D
 var active: bool:
 	get:
 		return _since_shot < PLANT_TIME
@@ -55,8 +51,8 @@ var _flash_mat: StandardMaterial3D
 var _flash_light: OmniLight3D
 var _flash_time := 99.0
 var _tracer_mesh: ImmediateMesh
-var _tracers: Array = []  # [od, do, czas]
-var _casings: Array = []  # [MeshInstance3D, prędkość, wiek, obrót]
+var _tracers: Array[Dictionary] = []  # {from, to, born}
+var _casings: Array[Dictionary] = []  # {mesh, velocity, age, spin}
 var _casing_mesh: BoxMesh
 var _casing_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
@@ -143,10 +139,10 @@ func _ready() -> void:
 	add_child(_audio)
 
 
-## Strzał w poziomie w podanym kierunku; zwraca false, jeśli broń jeszcze się nie przeładowała.
-func fire(dir: Vector3) -> bool:
+## Strzał w poziomie w podanym kierunku; nic nie robi, jeśli broń jeszcze się nie przeładowała.
+func attack(dir: Vector3) -> void:
 	if _cooldown > 0.0:
-		return false
+		return
 	_cooldown = fire_delay
 	dir.y = 0.0
 	if dir.length() > 0.01:
@@ -157,7 +153,22 @@ func fire(dir: Vector3) -> bool:
 	_since_shot = 0.0
 	# efekty dopiero po nałożeniu pozy, żeby wyszły z lufy uniesionej broni
 	_pending = true
+
+
+func uses_cursor_aim() -> bool:
 	return true
+
+
+func blocks_movement() -> bool:
+	return active
+
+
+func holds_facing() -> bool:
+	return aiming
+
+
+func on_owner_moved() -> void:
+	cancel_aim()
 
 
 ## Ile zostało z przerwy między strzałami: 1 tuż po strzale, 0 gdy można strzelać.
@@ -195,11 +206,9 @@ func update(delta: float) -> void:
 
 
 func _apply_pose() -> void:
-	var body := figure.get_node("Body") as Node3D
-	var chest := body.get_node("Chest") as Node3D
-	var pelvis := body.get_node("Pelvis") as Node3D
-	var arm := chest.get_node("ArmL") as Node3D
-	var holder := arm.get_node("End/Elbow/Hand/Weapon") as Node3D
+	var body := rig.body
+	var chest := rig.chest
+	var arm := rig.arm_l
 	var w := _weight
 	var r := _recoil * recoil_scale
 	# bokiem do celu: lewy bark do przodu, ręka wyprostowana na wprost
@@ -207,23 +216,19 @@ func _apply_pose() -> void:
 	chest.rotation.y = lerpf(chest.rotation.y, chest_y, w)
 	var aim := Vector3(PI / 2.0 + r * 0.5, -chest_y - 0.06, 0.0)
 	arm.rotation = arm.rotation.lerp(aim, w)
-	var elbow := arm.get_node("End/Elbow") as Node3D
-	elbow.rotation.x = lerpf(elbow.rotation.x, 0.0, w)
+	rig.elbow_l.rotation.x = lerpf(rig.elbow_l.rotation.x, 0.0, w)
 	# lufa w przedłużeniu ręki, odrzut zadziera ją dodatkowo
-	holder.rotation.x = lerpf(0.0, -PI / 2.0 - weapon_rest_x - r * 0.35, w)
+	rig.weapon_holder.rotation.x = lerpf(0.0, -PI / 2.0 - weapon_rest_x - r * 0.35, w)
 	body.rotation.x = lerpf(body.rotation.x, 0.03 + r * 0.07, w)
 	if active:
-		var leg_l := pelvis.get_node("LegL") as Node3D
-		var leg_r := pelvis.get_node("LegR") as Node3D
-		leg_l.rotation.x = lerpf(leg_l.rotation.x, 0.25, w)
-		leg_r.rotation.x = lerpf(leg_r.rotation.x, -0.3, w)
+		rig.leg_l.rotation.x = lerpf(rig.leg_l.rotation.x, 0.25, w)
+		rig.leg_r.rotation.x = lerpf(rig.leg_r.rotation.x, -0.3, w)
 
 
 func _shoot() -> void:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Elbow/Hand/Weapon") as Node3D
-	if holder.get_child_count() == 0:
+	var weapon := rig.weapon()
+	if weapon == null:
 		return
-	var weapon := holder.get_child(holder.get_child_count() - 1) as Node3D
 	var muzzle := weapon.global_transform * muzzle_offset
 	var dir := Vector3(-sin(_yaw), 0, -cos(_yaw))
 
@@ -233,14 +238,15 @@ func _shoot() -> void:
 	var origin := Vector3(figure.global_position.x, muzzle.y, figure.global_position.z)
 	var landed := false
 	for d: Vector3 in _pellet_dirs(dir):
-		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * max_range, 1 | 4 | 8)
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + d * max_range,
+			Layers.WORLD | Layers.NPC | Layers.ENEMY)
 		var hit := space.intersect_ray(q)
 		var end: Vector3 = hit.position if hit else muzzle + d * max_range
-		_tracers.append([muzzle + d * 0.25, end, _clock])
+		_tracers.append({"from": muzzle + d * 0.25, "to": end, "born": _clock})
 		if hit:
 			var col: Object = hit.collider
-			if col and col.is_in_group("enemies"):
-				col.hit(randf_range(DAMAGE_MIN, DAMAGE_MAX) * _damage_scale(), d, KNOCKBACK * _damage_scale())
+			if col is Enemy:
+				(col as Enemy).hit(randf_range(DAMAGE_MIN, DAMAGE_MAX) * _damage_scale(), d, KNOCKBACK * _damage_scale())
 				_sparks(end, -d, Color(1.0, 0.2, 0.1), Color(0.3, 0.02, 0.02))
 				landed = true
 			else:
@@ -294,15 +300,15 @@ func _update_effects(delta: float) -> void:
 			_flash_mat.albedo_color.a = k
 
 	# smuga: dwa skrzyżowane paski, widoczne z każdej strony
-	while _tracers.size() > 0 and _clock - float(_tracers[0][2]) > TRACER_LIFE:
+	while _tracers.size() > 0 and _clock - float(_tracers[0].born) > TRACER_LIFE:
 		_tracers.pop_front()
 	_tracer_mesh.clear_surfaces()
 	if _tracers.size() > 0:
 		_tracer_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 		for t in _tracers:
-			var a: Vector3 = t[0]
-			var b: Vector3 = t[1]
-			var life := 1.0 - (_clock - float(t[2])) / TRACER_LIFE
+			var a: Vector3 = t.from
+			var b: Vector3 = t.to
+			var life := 1.0 - (_clock - float(t.born)) / TRACER_LIFE
 			var d := (b - a).normalized()
 			var side := d.cross(Vector3.UP).normalized() * 0.025
 			var up := Vector3(0, 0.025, 0)
@@ -325,19 +331,19 @@ func _update_effects(delta: float) -> void:
 
 	# łuski: prosty rzut z odbiciem od ziemi
 	for i in range(_casings.size() - 1, -1, -1):
-		var c: Array = _casings[i]
-		var mi: MeshInstance3D = c[0]
-		var v: Vector3 = c[1]
-		c[2] += delta
+		var c := _casings[i]
+		var mi: MeshInstance3D = c.mesh
+		var v: Vector3 = c.velocity
+		c.age += delta
 		v.y -= 14.0 * delta
 		mi.global_position += v * delta
-		mi.rotate_object_local(Vector3.RIGHT, c[3] * delta)
+		mi.rotate_object_local(Vector3.RIGHT, c.spin * delta)
 		if mi.global_position.y < 0.03 and v.y < 0.0:
 			mi.global_position.y = 0.03
 			v = Vector3(v.x * 0.5, -v.y * 0.35, v.z * 0.5)
-			c[3] *= 0.5
-		c[1] = v
-		if c[2] > 1.4:
+			c.spin *= 0.5
+		c.velocity = v
+		if c.age > 1.4:
 			mi.queue_free()
 			_casings.remove_at(i)
 
@@ -358,7 +364,7 @@ func _eject_casing(weapon: Node3D, mesh: Mesh = null, material: Material = null,
 	var out := (-xf.basis.x).normalized() * randf_range(1.6, 2.4) + Vector3(0, randf_range(2.2, 3.0), 0)
 	if velocity != Vector3.ZERO:
 		out = xf.basis.orthonormalized() * velocity
-	_casings.append([mi, out, 0.0, randf_range(15.0, 25.0)])
+	_casings.append({"mesh": mi, "velocity": out, "age": 0.0, "spin": randf_range(15.0, 25.0)})
 
 
 func _sparks(pos: Vector3, normal: Vector3, c0 := Color(1.0, 0.95, 0.7), c1 := Color(1.0, 0.4, 0.1)) -> void:
@@ -408,8 +414,8 @@ func _make_shot(rng: RandomNumberGenerator) -> AudioStreamWAV:
 		var body := lp * exp(-t * 14.0) * 1.4
 		var thump := sin(TAU * thump_hz * t) * exp(-t * 16.0) * 0.9
 		dry[i] = crack + body + thump
-	var data := PackedByteArray()
-	data.resize(n * 2)
+	var out := PackedFloat32Array()
+	out.resize(n)
 	var d1 := int(rate * rng.randf_range(0.09, 0.12))
 	var d2 := int(rate * rng.randf_range(0.19, 0.24))
 	var echo_lp := 0.0
@@ -421,10 +427,5 @@ func _make_shot(rng: RandomNumberGenerator) -> AudioStreamWAV:
 			e += dry[i - d2] * 0.16
 		# echa są stłumione
 		echo_lp += (e - echo_lp) * 0.2
-		var s := clampf((dry[i] + echo_lp) * 0.6, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 32767.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	return wav
+		out[i] = (dry[i] + echo_lp) * 0.6
+	return Synth.to_wav(out, rate)

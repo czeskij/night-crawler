@@ -67,7 +67,7 @@ const ICONS := {
 	],
 }
 
-var player: Node      # player.gd
+var player: Player
 var rig: Node3D       # camera_rig.gd
 var view: CanvasLayer # pixel_view.gd
 
@@ -99,7 +99,8 @@ func _process(delta: float) -> void:
 	_pop = maxf(_pop - delta * 6.0, 0.0)
 	var r := _ratio()
 	# tylko dłuższe odnowienia (Wir) kończą się rozbłyskiem, nie każdy strzał
-	if _last_ratio > 0.0 and r <= 0.0 and player.weapon == Figure.Weapon.SWORD:
+	var current := player.current_weapon()
+	if _last_ratio > 0.0 and r <= 0.0 and current and current.flashes_when_ready():
 		_ready_flash = 1.0
 	_last_ratio = r
 	_ready_flash = maxf(_ready_flash - delta * 4.0, 0.0)
@@ -108,19 +109,14 @@ func _process(delta: float) -> void:
 
 
 func _ratio() -> float:
-	match player.weapon:
-		Figure.Weapon.SWORD:
-			return player.combat.cooldown_ratio()
-		Figure.Weapon.PISTOL:
-			return player.gun.cooldown_ratio()
-		Figure.Weapon.SHOTGUN:
-			return player.shotgun.cooldown_ratio()
-	return 0.0
+	var w := player.current_weapon()
+	return w.cooldown_ratio() if w else 0.0
 
 
 func _update_aim() -> void:
 	_aim_visible = false
-	var pistol: bool = player.weapon in [Figure.Weapon.PISTOL, Figure.Weapon.SHOTGUN]
+	var weapon := player.current_weapon()
+	var pistol: bool = weapon != null and weapon.uses_cursor_aim()
 	# z pistoletem celownik zastępuje kursor systemowy, więc ten chowamy
 	var mode := Input.MOUSE_MODE_HIDDEN if pistol and player.alive and visible else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:

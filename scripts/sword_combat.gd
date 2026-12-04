@@ -4,13 +4,7 @@
 ## - umiejętność „Wir” na Spację: obrót 360° z mieczem, z czasem odnowienia.
 ## Ruchy są kluczowane ręcznie: krótki zamach, bardzo szybkie cięcie (ostre wygładzenie),
 ## chwila zawieszenia. Ostrze zostawia biały ślad, każde cięcie ma proceduralny świst.
-extends Node
-
-signal impact(strength: float)
-## cios dosięgnął przeciwnika (do zatrzymania klatki i wstrząsu)
-signal hit_landed(strength: float)
-
-const Figure = preload("res://scripts/figure.gd")
+extends WeaponCombat
 
 const TRAIL_LIFE := 0.15
 ## ile po skończeniu ciosu można jeszcze kliknąć, żeby kontynuować combo
@@ -23,34 +17,34 @@ const WEAPON_REST_X := -1.05
 
 # Poza: [ax, ay, az, chest, lean] = obrót lewej ręki (X: 0 w dół, PI/2 do przodu, PI w górę;
 # Y: + w lewo; Z: - na zewnątrz), skręt barków, pochylenie ciała (ujemne = do przodu).
-# Klucz: [czas 0..1, poza, rwane?] — rwane przejście startuje gwałtownie i hamuje (ease-out).
+# Klucz: {t: czas 0..1, pose: poza, snap: rwane?}; rwane przejście startuje gwałtownie i hamuje (ease-out).
 const MOVES := {
 	"slash1": {
 		"dur": 0.3, "trail": [0.2, 0.5], "lunge": 3.0, "cancel": 0.5, "impact": 0.0,
 		"keys": [
-			[0.0, [0.4, 0.0, -0.2, 0.0, 0.0], false],
-			[0.2, [2.6, 0.45, -0.6, 0.45, 0.05], true],
-			[0.42, [0.75, -0.75, 0.3, -0.45, -0.18], true],
-			[1.0, [0.8, -0.6, 0.25, -0.35, -0.12], false],
+			{"t": 0.0, "pose": [0.4, 0.0, -0.2, 0.0, 0.0], "snap": false},
+			{"t": 0.2, "pose": [2.6, 0.45, -0.6, 0.45, 0.05], "snap": true},
+			{"t": 0.42, "pose": [0.75, -0.75, 0.3, -0.45, -0.18], "snap": true},
+			{"t": 1.0, "pose": [0.8, -0.6, 0.25, -0.35, -0.12], "snap": false},
 		],
 	},
 	"slash2": {
 		"dur": 0.28, "trail": [0.18, 0.48], "lunge": 3.0, "cancel": 0.5, "impact": 0.0,
 		"keys": [
-			[0.0, [0.8, -0.6, 0.25, -0.35, -0.12], false],
-			[0.18, [1.45, -1.35, 0.0, -0.6, -0.05], true],
-			[0.42, [1.5, 1.55, 0.0, 0.65, -0.16], true],
-			[1.0, [1.3, 1.3, -0.1, 0.45, -0.1], false],
+			{"t": 0.0, "pose": [0.8, -0.6, 0.25, -0.35, -0.12], "snap": false},
+			{"t": 0.18, "pose": [1.45, -1.35, 0.0, -0.6, -0.05], "snap": true},
+			{"t": 0.42, "pose": [1.5, 1.55, 0.0, 0.65, -0.16], "snap": true},
+			{"t": 1.0, "pose": [1.3, 1.3, -0.1, 0.45, -0.1], "snap": false},
 		],
 	},
 	"slash3": {
 		"dur": 0.46, "trail": [0.26, 0.52], "lunge": 6.0, "cancel": 1.0, "impact": 0.45,
 		"keys": [
 			# kończący: nisko przez ciało, potem mocno skośnie w górę na zewnątrz (poza parasolem)
-			[0.0, [1.3, 1.3, -0.1, 0.45, -0.1], false],
-			[0.26, [0.35, -1.05, 0.55, -0.7, -0.3], true],
-			[0.46, [2.25, 1.35, -0.95, 0.75, 0.04], true],
-			[1.0, [2.0, 1.2, -0.8, 0.6, 0.0], false],
+			{"t": 0.0, "pose": [1.3, 1.3, -0.1, 0.45, -0.1], "snap": false},
+			{"t": 0.26, "pose": [0.35, -1.05, 0.55, -0.7, -0.3], "snap": true},
+			{"t": 0.46, "pose": [2.25, 1.35, -0.95, 0.75, 0.04], "snap": true},
+			{"t": 1.0, "pose": [2.0, 1.2, -0.8, 0.6, 0.0], "snap": false},
 		],
 	},
 	# Wir: ręka wyprostowana w bok, szybki obrót; można go użyć w biegu (mobile),
@@ -59,23 +53,22 @@ const MOVES := {
 		"dur": 0.34, "trail": [0.06, 0.86], "lunge": 0.0, "cancel": 1.0, "impact": 0.6,
 		"spin": [0.06, 0.8], "mobile": true, "reach": 1.0,
 		"keys": [
-			[0.0, [0.4, 0.0, -0.2, 0.0, 0.0], false],
-			[0.06, [1.57, 1.45, -0.05, 0.5, -0.1], true],
-			[0.8, [1.57, 1.45, -0.05, 0.5, -0.12], false],
-			[1.0, [0.7, 0.4, -0.2, 0.1, -0.06], false],
+			{"t": 0.0, "pose": [0.4, 0.0, -0.2, 0.0, 0.0], "snap": false},
+			{"t": 0.06, "pose": [1.57, 1.45, -0.05, 0.5, -0.1], "snap": true},
+			{"t": 0.8, "pose": [1.57, 1.45, -0.05, 0.5, -0.12], "snap": false},
+			{"t": 1.0, "pose": [0.7, 0.4, -0.2, 0.1, -0.06], "snap": false},
 		],
 	},
 }
 const COMBO_NEXT := {"slash1": "slash2", "slash2": "slash3"}
-## [obrażenia, odrzut, zasięg, połowa kąta łuku w stopniach]
+## obrażenia, odrzut, zasięg (m) i połowa kąta łuku cięcia (stopnie)
 const DAMAGE := {
-	"slash1": [24.0, 4.0, 2.5, 80.0],
-	"slash2": [24.0, 5.0, 2.5, 95.0],
-	"slash3": [45.0, 12.0, 2.7, 85.0],
-	"spin": [30.0, 9.0, 3.1, 180.0],
+	"slash1": {"damage": 24.0, "knockback": 4.0, "range": 2.5, "arc": 80.0},
+	"slash2": {"damage": 24.0, "knockback": 5.0, "range": 2.5, "arc": 95.0},
+	"slash3": {"damage": 45.0, "knockback": 12.0, "range": 2.7, "arc": 85.0},
+	"spin": {"damage": 30.0, "knockback": 9.0, "range": 3.1, "arc": 180.0},
 }
 
-var figure: Node3D  # visual gracza (figure.gd)
 var active: bool:
 	get:
 		return _move != ""
@@ -97,7 +90,7 @@ var _pose: Array = [0.4, 0.0, -0.2, 0.0, 0.0]
 var _whooshed := false
 var _impacted := false
 var _clock := 0.0
-var _trail: Array = []  # [base, tip, czas]
+var _trail: Array[Dictionary] = []  # {base, tip, born}
 var _trail_mesh: ImmediateMesh
 var _audio: AudioStreamPlayer
 var _whooshes: Dictionary = {}
@@ -143,6 +136,22 @@ func attack(dir: Vector3) -> void:
 	elif COMBO_NEXT.has(_move) and _t / MOVES[_move].dur > 0.2:
 		_queued = true
 		_queued_dir = dir
+
+
+func has_skill() -> bool:
+	return true
+
+
+func flashes_when_ready() -> bool:
+	return true
+
+
+func blocks_movement() -> bool:
+	return active and not mobile
+
+
+func holds_facing() -> bool:
+	return active
 
 
 ## Umiejętność „Wir”; zwraca false, jeśli trwa odnowienie.
@@ -194,15 +203,8 @@ func update(delta: float) -> void:
 	spin_cooldown = maxf(spin_cooldown - delta, 0.0)
 	_since_end += delta
 
-	var body := figure.get_node("Body") as Node3D
-	var chest := body.get_node("Chest") as Node3D
-	var pelvis := body.get_node("Pelvis") as Node3D
-	var arm := chest.get_node("ArmL") as Node3D
-	var holder := arm.get_node("End/Elbow/Hand/Weapon") as Node3D
-	var leg_l := pelvis.get_node("LegL") as Node3D
-	var leg_r := pelvis.get_node("LegR") as Node3D
 	# poza chodu z tej klatki — od niej mieszamy
-	var loco := [arm.rotation, chest.rotation.y, body.rotation.x, leg_l.rotation.x, leg_r.rotation.x]
+	var loco := [rig.arm_l.rotation, rig.chest.rotation.y, rig.body.rotation.x, rig.leg_l.rotation.x, rig.leg_r.rotation.x]
 
 	var t_prev := _t
 	if _move != "":
@@ -236,7 +238,7 @@ func update(delta: float) -> void:
 			var tt := lerpf(t_prev, _t, f)
 			var u: float = tt / m.dur
 			_pose = _sample(m, u)
-			_apply(body, chest, arm, holder, leg_l, leg_r, loco, _pose, _weight, not m.get("mobile", false))
+			_apply(loco, _pose, _weight, not m.get("mobile", false))
 			if m.has("spin"):
 				var s0: float = m.spin[0]
 				var s1: float = m.spin[1]
@@ -245,9 +247,9 @@ func update(delta: float) -> void:
 			else:
 				figure.rotation.y = _yaw
 			if u >= m.trail[0] and u <= m.trail[1]:
-				_push_trail(holder, _clock - delta * (1.0 - f), m.get("reach", 0.0))
+				_push_trail(_clock - delta * (1.0 - f), m.get("reach", 0.0))
 	elif _weight > 0.0:
-		_apply(body, chest, arm, holder, leg_l, leg_r, loco, _pose, _weight, _last_combo != "spin")
+		_apply(loco, _pose, _weight, _last_combo != "spin")
 
 	_check_hits()
 	_draw_trail()
@@ -261,22 +263,22 @@ func _check_hits() -> void:
 	var u: float = _t / m.dur
 	if u < m.trail[0] or u > m.trail[1]:
 		return
-	var d: Array = DAMAGE[_move]
+	var d: Dictionary = DAMAGE[_move]
 	var origin := figure.global_position
 	var facing := Vector3(-sin(_yaw), 0, -cos(_yaw))
 	var landed := 0.0
-	for e in figure.get_tree().get_nodes_in_group("enemies"):
+	for e: Enemy in figure.get_tree().get_nodes_in_group("enemies"):
 		if e in _hit or not e.is_alive():
 			continue
 		var to: Vector3 = e.global_position - origin
 		to.y = 0.0
-		if to.length() > d[2]:
+		if to.length() > d.range:
 			continue
-		if d[3] < 180.0 and rad_to_deg(facing.angle_to(to)) > d[3]:
+		if d.arc < 180.0 and rad_to_deg(facing.angle_to(to)) > d.arc:
 			continue
 		_hit.append(e)
-		e.hit(d[0], to, d[1])
-		landed = maxf(landed, d[0])
+		e.hit(d.damage, to, d.knockback)
+		landed = maxf(landed, d.damage)
 	if landed > 0.0:
 		hit_landed.emit(landed / 45.0)
 
@@ -284,60 +286,58 @@ func _check_hits() -> void:
 func _sample(m: Dictionary, u: float) -> Array:
 	var keys: Array = m.keys
 	if u <= 0.0:
-		return keys[0][1]
+		return keys[0].pose
 	for k in range(1, keys.size()):
-		if u <= keys[k][0]:
-			var a: Array = keys[k - 1]
-			var b: Array = keys[k]
-			var f: float = (u - a[0]) / (b[0] - a[0])
+		if u <= keys[k].t:
+			var a: Dictionary = keys[k - 1]
+			var b: Dictionary = keys[k]
+			var f: float = (u - a.t) / (b.t - a.t)
 			# rwane: gwałtowny start i ostre hamowanie; zwykłe: łagodne
-			f = 1.0 - pow(1.0 - f, 4.0) if b[2] else f * f * (3.0 - 2.0 * f)
+			f = 1.0 - pow(1.0 - f, 4.0) if b.snap else f * f * (3.0 - 2.0 * f)
 			var out := []
 			for j in 5:
-				out.append(lerpf(a[1][j], b[1][j], f))
+				out.append(lerpf(a.pose[j], b.pose[j], f))
 			return out
-	return keys[keys.size() - 1][1]
+	return keys[keys.size() - 1].pose
 
 
-func _apply(body: Node3D, chest: Node3D, arm: Node3D, holder: Node3D, leg_l: Node3D, leg_r: Node3D,
-		loco: Array, pose: Array, w: float, stance := true) -> void:
+func _apply(loco: Array, pose: Array, w: float, stance := true) -> void:
 	var arm_loco: Vector3 = loco[0]
-	arm.rotation = arm_loco.lerp(Vector3(pose[0], pose[1], pose[2]), w)
+	rig.arm_l.rotation = arm_loco.lerp(Vector3(pose[0], pose[1], pose[2]), w)
 	# cięcia są z wyprostowanej ręki
-	var elbow := arm.get_node("End/Elbow") as Node3D
-	elbow.rotation.x = lerpf(elbow.rotation.x, 0.0, w)
-	chest.rotation.y = lerpf(loco[1], pose[3], w)
-	body.rotation.x = lerpf(loco[2], pose[4], w)
+	rig.elbow_l.rotation.x = lerpf(rig.elbow_l.rotation.x, 0.0, w)
+	rig.chest.rotation.y = lerpf(loco[1], pose[3], w)
+	rig.body.rotation.x = lerpf(loco[2], pose[4], w)
 	# ostrze w przedłużeniu ręki
-	holder.rotation.x = lerpf(0.0, -PI / 2.0 - WEAPON_REST_X, w)
+	rig.weapon_holder.rotation.x = lerpf(0.0, -PI / 2.0 - WEAPON_REST_X, w)
 	if not stance:
 		return  # w ruchu nogi zostają z animacji chodu
 	# szeroka, pewna postawa: lewa noga z przodu
-	leg_l.rotation.x = lerpf(loco[3], 0.4, w)
-	leg_r.rotation.x = lerpf(loco[4], -0.35, w)
+	rig.leg_l.rotation.x = lerpf(loco[3], 0.4, w)
+	rig.leg_r.rotation.x = lerpf(loco[4], -0.35, w)
 
 
-func _push_trail(holder: Node3D, time: float, reach := 0.0) -> void:
-	if holder.get_child_count() == 0:
+func _push_trail(time: float, reach := 0.0) -> void:
+	var weapon := rig.weapon()
+	if weapon == null:
 		return
-	var weapon := holder.get_child(holder.get_child_count() - 1) as Node3D
 	var xf := weapon.global_transform
-	_trail.append([xf * Vector3(0, 0, -0.3), xf * Vector3(0, 0, -1.02 - reach), time])
+	_trail.append({"base": xf * Vector3(0, 0, -0.3), "tip": xf * Vector3(0, 0, -1.02 - reach), "born": time})
 
 
 func _draw_trail() -> void:
-	while _trail.size() > 0 and _clock - float(_trail[0][2]) > TRAIL_LIFE:
+	while _trail.size() > 0 and _clock - float(_trail[0].born) > TRAIL_LIFE:
 		_trail.pop_front()
 	_trail_mesh.clear_surfaces()
 	if _trail.size() < 2:
 		return
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for s in _trail:
-		var age := clampf((_clock - float(s[2])) / TRAIL_LIFE, 0.0, 1.0)
+		var age := clampf((_clock - float(s.born)) / TRAIL_LIFE, 0.0, 1.0)
 		var life := 1.0 - age
 		# wstęga zwęża się ku czubkowi ostrza i blednie z wiekiem
-		var tip: Vector3 = s[1]
-		var base: Vector3 = tip.lerp(s[0], life)
+		var tip: Vector3 = s.tip
+		var base: Vector3 = tip.lerp(s.base, life)
 		var a := life * life
 		_trail_mesh.surface_set_color(Color(1, 1, 1, a * 0.15))
 		_trail_mesh.surface_add_vertex(base)
@@ -350,8 +350,8 @@ func _draw_trail() -> void:
 func _make_whoosh(rng: RandomNumberGenerator, length_s: float, center_hz: float) -> AudioStreamWAV:
 	var rate := 22050
 	var n := int(rate * length_s)
-	var data := PackedByteArray()
-	data.resize(n * 2)
+	var out := PackedFloat32Array()
+	out.resize(n)
 	var lp := 0.0
 	var bp := 0.0
 	for i in n:
@@ -364,10 +364,5 @@ func _make_whoosh(rng: RandomNumberGenerator, length_s: float, center_hz: float)
 		lp += g * bp
 		var hp := noise - lp - 0.6 * bp
 		bp += g * hp
-		var s := clampf(bp * env * 0.9, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 32767.0 * 0.7))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	return wav
+		out[i] = bp * env * 0.9
+	return Synth.to_wav(out, rate, 0.7)

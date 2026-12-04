@@ -1,8 +1,8 @@
 ## Punkt wejścia: buduje miasto, piecze nawigację, tworzy gracza, kamerę, pogodę i HUD.
+## Flagi testowe (zrzuty ekranu, sztuczne kliknięcia) obsługuje debug_harness.gd.
 extends Node3D
 
 const CityGenerator = preload("res://scripts/city_generator.gd")
-const Player = preload("res://scripts/player.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Npc = preload("res://scripts/npc.gd")
@@ -10,6 +10,7 @@ const PixelView = preload("res://scripts/pixel_view.gd")
 const Figure = preload("res://scripts/figure.gd")
 const EnemyDirector = preload("res://scripts/enemy_director.gd")
 const WeaponHud = preload("res://scripts/weapon_hud.gd")
+const DebugHarness = preload("res://scripts/debug_harness.gd")
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -17,7 +18,7 @@ const NPC_COUNT := 28
 var env: Environment
 var moon: DirectionalLight3D
 var city: CityGenerator
-var player: CharacterBody3D
+var player: Player
 var rig: Node3D
 var view: CanvasLayer
 var hud: Label
@@ -30,14 +31,11 @@ var _hitstop_until := 0
 var _toast := ""
 var _toast_time := 0.0
 
-# tryb testowy: --shot=ścieżka.png --frames=N --walk=x,z
-var _shot_path := ""
-var _shot_frames := 0
-var _frame := 0
+var debug: DebugHarness
 
 
 func _ready() -> void:
-	_parse_args()
+	debug = DebugHarness.new()
 	_setup_input()
 	_setup_environment()
 
@@ -58,8 +56,8 @@ func _ready() -> void:
 	player.add_to_group("walkers")
 	add_child(player)
 	player.connect("avatar_changed", _show_toast)
-	if has_meta("weapon"):
-		player.weapon = get_meta("weapon")
+	if debug.weapon >= 0:
+		player.weapon = debug.weapon
 		Figure.set_weapon(player.visual, player.weapon)
 
 	var rng := RandomNumberGenerator.new()
@@ -79,27 +77,24 @@ func _ready() -> void:
 	rig.target = player
 	add_child(rig)
 	rig.snap()
-	if has_meta("dist"):
-		rig.distance = get_meta("dist")
-		rig.distance_target = get_meta("dist")
+	if debug.dist > 0.0:
+		rig.distance = debug.dist
+		rig.distance_target = debug.dist
 		rig.dynamic_zoom = false
-	if has_meta("yaw"):
-		rig.yaw_target = get_meta("yaw")
-		rig.rotation.y = get_meta("yaw")
+	if debug.has_yaw:
+		rig.yaw_target = debug.yaw
+		rig.rotation.y = debug.yaw
 	player.camera = rig.camera
 	rig.attack_clicked.connect(func(point) -> void:
 		if not player.attack_at(point):
 			_show_toast("atak: wybierz miecz (1), pistolet (2) albo strzelbę (3)"))
-	player.combat.impact.connect(rig.shake)
-	player.gun.impact.connect(rig.shake)
-	player.shotgun.impact.connect(rig.shake)
-	player.combat.hit_landed.connect(_on_hit_landed)
-	player.gun.hit_landed.connect(_on_hit_landed)
-	player.shotgun.hit_landed.connect(_on_hit_landed)
+	for w: WeaponCombat in player.weapons.values():
+		w.impact.connect(rig.shake)
+		w.hit_landed.connect(_on_hit_landed)
 
 	director = EnemyDirector.new()
 	director.player = player
-	if has_meta("no_enemies"):
+	if debug.no_enemies:
 		director.max_enemies = 0
 	add_child(director)
 
@@ -114,41 +109,9 @@ func _ready() -> void:
 	player.connect("died", func() -> void: _show_toast("Cienie cię dopadły…"))
 	player.connect("respawned", func() -> void: _show_toast("wracasz na ulicę"))
 
-
-func _parse_args() -> void:
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--shot="):
-			_shot_path = a.substr(7)
-		elif a.begins_with("--frames="):
-			_shot_frames = int(a.substr(9))
-		elif a.begins_with("--dist="):
-			set_meta("dist", float(a.substr(7)))
-		elif a.begins_with("--yaw="):
-			set_meta("yaw", deg_to_rad(float(a.substr(6))))
-		elif a.begins_with("--seq="):
-			set_meta("seq", int(a.substr(6)))
-		elif a.begins_with("--seq-step="):
-			set_meta("seq_step", int(a.substr(11)))
-		elif a.begins_with("--combo="):
-			# zrzut w trakcie combo: klatki kliknięć oddzielone przecinkami, "s" = Wir
-			set_meta("combo", a.substr(8).split(","))
-		elif a.begins_with("--enemy-near="):
-			# przeciwnicy od razu obok gracza (do testów walki)
-			set_meta("enemy_near", int(a.substr(13)))
-		elif a == "--stats":
-			set_meta("stats", true)
-		elif a == "--clean":
-			# zrzuty do README: bez pomocy i HUD-u
-			set_meta("clean", true)
-		elif a == "--no-enemies":
-			set_meta("no_enemies", true)
-		elif a == "--run":
-			set_meta("run", true)
-		elif a.begins_with("--weapon="):
-			set_meta("weapon", int(a.substr(9)))
-		elif a.begins_with("--walk="):
-			var parts := a.substr(7).split(",")
-			set_meta("walk", Vector3(float(parts[0]), 0, float(parts[1])))
+	debug.player = player
+	debug.director = director
+	add_child(debug)
 
 
 func _add_key(action: String, keys: Array) -> void:
@@ -233,7 +196,7 @@ func _setup_environment() -> void:
 func _bake_navigation(region: NavigationRegion3D) -> void:
 	var nm := NavigationMesh.new()
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	nm.geometry_collision_mask = 1
+	nm.geometry_collision_mask = Layers.WORLD
 	nm.cell_size = 0.25
 	nm.cell_height = 0.25
 	nm.agent_radius = 0.5
@@ -267,7 +230,7 @@ func _setup_hud() -> void:
 	weapon_hud.rig = rig
 	weapon_hud.view = view
 	layer.add_child(weapon_hud)
-	if has_meta("clean"):
+	if debug.clean:
 		hud.visible = false
 		help.visible = false
 		weapon_hud.visible = false
@@ -323,7 +286,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		env.volumetric_fog_enabled = not env.volumetric_fog_enabled
 	elif event.is_action_pressed("skill"):
 		var point = rig.mouse_to_ground(get_viewport().get_mouse_position())
-		if player.weapon != Figure.Weapon.SWORD:
+		var w := player.current_weapon()
+		if w == null or not w.has_skill():
 			_show_toast("Wir: wybierz miecz (1)")
 		elif not player.skill_at(point):
 			_show_toast("Wir: odnowienie")
@@ -352,55 +316,3 @@ func _process(delta: float) -> void:
 	hud.text = "FPS %d   ·   pokonane Cienie: %d" % [Engine.get_frames_per_second(), director.killed]
 	if _toast_time > 0.0:
 		hud.text += "   ·   " + _toast
-
-	_frame += 1
-	if _frame == 30 and has_meta("walk"):
-		player.set_destination(get_meta("walk"))
-		if has_meta("run"):
-			Input.action_press("run")
-	# --stats: co 5 s ilu Cieni jest blisko gracza
-	if has_meta("stats") and _frame % 500 == 0:
-		var near := 0
-		var mid := 0
-		var all := 0
-		for e in get_tree().get_nodes_in_group("enemies"):
-			all += 1
-			var d: float = e.global_position.distance_to(player.global_position)
-			if d < 15.0:
-				near += 1
-			elif d < 30.0:
-				mid += 1
-		print("t=%ds Cienie: <15 m %d, 15–30 m %d, razem %d, HP %d" % [_frame / 100, near, mid, all, player.hp])
-	if _frame == 20 and has_meta("enemy_near"):
-		for i in int(get_meta("enemy_near")):
-			var ang := TAU * i / maxf(get_meta("enemy_near"), 1.0)
-			var e: Node = director.spawn(player.global_position + Vector3(sin(ang), 0, -cos(ang)) * 4.5)
-			e.set("state", 1)  # od razu w pościgu
-	if has_meta("combo"):
-		for c in get_meta("combo"):
-			# w teście celujemy w najbliższego przeciwnika, jeśli jest
-			var aim = null
-			var best := 1e9
-			for e in get_tree().get_nodes_in_group("enemies"):
-				var d: float = e.global_position.distance_to(player.global_position)
-				if d < best:
-					best = d
-					aim = e.global_position
-			if c.begins_with("s") and _frame == int(c.substr(1)):
-				player.skill_at(aim)
-			elif c.is_valid_int() and _frame == int(c):
-				player.attack_at(aim)
-	# --seq=N: N kolejnych zrzutów co 3 klatki (podgląd cyklu animacji)
-	if _shot_path != "" and has_meta("seq"):
-		var i := _frame - maxi(_shot_frames, 5)
-		if i >= 0 and i % int(get_meta("seq_step", 3)) == 0:
-			var path := _shot_path.replace(".png", "_%02d.png" % (i / int(get_meta("seq_step", 3))))
-			get_viewport().get_texture().get_image().save_png(path)
-			if i / int(get_meta("seq_step", 3)) >= int(get_meta("seq")) - 1:
-				get_tree().quit()
-		return
-	if _shot_path != "" and _frame == maxi(_shot_frames, 5):
-		var img := get_viewport().get_texture().get_image()
-		img.save_png(_shot_path)
-		print("Zapisano zrzut: ", _shot_path, "  gracz: ", player.global_position)
-		get_tree().quit()
