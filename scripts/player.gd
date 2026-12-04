@@ -24,11 +24,19 @@ const UMBRELLA_COLORS := [
 
 signal avatar_changed(message: String)
 signal health_changed(hp: float, max_hp: float, damaged: bool)
+signal stamina_changed(stamina: float, max_stamina: float, exhausted: bool)
 signal died
 signal respawned
 
 const MAX_HP := 100.0
 const RESPAWN_TIME := 2.5
+const MAX_STAMINA := 100.0
+## bieg zużywa staminę (pełny pasek starcza na 4 s), odpoczynek ją odnawia po krótkiej zwłoce
+const STAMINA_DRAIN := 25.0
+const STAMINA_REGEN := 20.0
+const STAMINA_REGEN_DELAY := 0.8
+## po wyczerpaniu nie da się biec, dopóki pasek nie odrośnie do tego poziomu
+const STAMINA_RECOVER := 30.0
 ## po trafieniu krótka nietykalność, żeby kilku przeciwników nie zbiło gracza w jednej klatce
 const INVULN_TIME := 0.45
 
@@ -48,6 +56,9 @@ var rim: OmniLight3D
 var umbrella_index := 0
 var weapon: int = Figure.Weapon.SWORD
 var hp := MAX_HP
+var stamina := MAX_STAMINA
+var exhausted := false
+var _stamina_rest := 0.0
 var alive := true
 var spawn_point := Vector3.ZERO
 var _invuln := 0.0
@@ -213,6 +224,9 @@ func _die() -> void:
 func _respawn() -> void:
 	alive = true
 	hp = MAX_HP
+	stamina = MAX_STAMINA
+	exhausted = false
+	stamina_changed.emit(stamina, MAX_STAMINA, false)
 	global_position = spawn_point
 	velocity = Vector3.ZERO
 	_knock = Vector3.ZERO
@@ -255,6 +269,25 @@ func _save_settings() -> void:
 	cfg.save(SETTINGS_PATH)
 
 
+## Bieg zużywa staminę; po wyczerpaniu trzeba odpocząć, zanim znów da się biec.
+func _update_stamina(running: bool, delta: float) -> void:
+	var before := stamina
+	var was_exhausted := exhausted
+	if running:
+		_stamina_rest = 0.0
+		stamina = maxf(stamina - STAMINA_DRAIN * delta, 0.0)
+		if stamina <= 0.0:
+			exhausted = true
+	else:
+		_stamina_rest += delta
+		if _stamina_rest >= STAMINA_REGEN_DELAY:
+			stamina = minf(stamina + STAMINA_REGEN * delta, MAX_STAMINA)
+		if exhausted and stamina >= STAMINA_RECOVER:
+			exhausted = false
+	if stamina != before or exhausted != was_exhausted:
+		stamina_changed.emit(stamina, MAX_STAMINA, exhausted)
+
+
 func _physics_process(delta: float) -> void:
 	if not alive:
 		_dead_process(delta)
@@ -283,11 +316,13 @@ func _physics_process(delta: float) -> void:
 			if to_next.length() > 0.05:
 				dir = to_next.normalized()
 
-	var running := Input.is_action_pressed("run")
-	var speed := walk_speed * (run_multiplier if running else 1.0)
-	var target_vel := dir * speed
 	# cios z miejsca blokuje ruch; Wir (mobile) pozwala dalej iść i biec
 	var attacking: bool = (combat.active and not combat.mobile) or gun.active or shotgun.active
+	# biegnie tylko wtedy, gdy faktycznie się porusza i ma na to siłę
+	var running := Input.is_action_pressed("run") and dir != Vector3.ZERO and not attacking and not exhausted
+	_update_stamina(running, delta)
+	var speed := walk_speed * (run_multiplier if running else 1.0)
+	var target_vel := dir * speed
 	if attacking:
 		# w trakcie ciosu postać nie idzie, tylko robi krótki wypad do przodu
 		_has_target = false

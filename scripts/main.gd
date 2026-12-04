@@ -23,8 +23,6 @@ var view: CanvasLayer
 var hud: Label
 var help: Label
 var director: Node3D
-var hp_fill: ColorRect
-var hp_back: ColorRect
 var vignette: ColorRect
 var weapon_hud: Control
 var _last_wheel := 0
@@ -263,10 +261,10 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "WASD / strzałki – ruch\nShift – bieg\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nQ / E – obrót kamery\nCtrl+kółko lub −/= – przybliżenie\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
+	help.text = "WASD / strzałki – ruch\nShift – bieg (zużywa staminę)\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nQ / E – obrót kamery\nCtrl+kółko lub −/= – przybliżenie\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
 	layer.add_child(help)
 
-	# kwadrat z bronią (prawy górny róg) i celownik przed graczem
+	# zegarek z bronią, życie i stamina (lewy dolny róg) oraz celownik przed graczem
 	weapon_hud = WeaponHud.new()
 	weapon_hud.player = player
 	weapon_hud.rig = rig
@@ -277,27 +275,10 @@ func _setup_hud() -> void:
 		help.visible = false
 		weapon_hud.visible = false
 
-	# pasek życia w lewym dolnym rogu
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
-	hp_back = ColorRect.new()
-	hp_back.color = Color(0.05, 0.05, 0.08, 0.8)
-	hp_back.anchor_top = 1.0
-	hp_back.anchor_bottom = 1.0
-	hp_back.offset_left = 8
-	hp_back.offset_right = 110
-	hp_back.offset_top = -14
-	hp_back.offset_bottom = -8
-	hp_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hp_back)
-	hp_fill = ColorRect.new()
-	hp_fill.color = Color(0.85, 0.12, 0.15)
-	hp_fill.position = Vector2(1, 1)
-	hp_fill.size = Vector2(100, 4)
-	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hp_back.add_child(hp_fill)
 	# czerwony błysk przy obrażeniach
 	vignette = ColorRect.new()
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -306,8 +287,7 @@ func _setup_hud() -> void:
 	root.add_child(vignette)
 
 
-func _on_health_changed(hp: float, max_hp: float, damaged: bool) -> void:
-	hp_fill.size.x = 100.0 * hp / max_hp
+func _on_health_changed(_hp: float, _max_hp: float, damaged: bool) -> void:
 	if damaged:
 		vignette.color.a = 0.35
 		var tw := vignette.create_tween()
