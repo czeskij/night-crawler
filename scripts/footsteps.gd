@@ -2,6 +2,8 @@
 ## (stłumione uderzenie obcasa + chlupnięcie wody), odtwarzanych z losową wysokością.
 extends Node
 
+const Synth = preload("res://scripts/synth.gd")
+
 const MIX_RATE := 22050
 const VARIANTS := 6
 

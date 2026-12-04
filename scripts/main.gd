@@ -2,6 +2,9 @@
 ## Flagi testowe (zrzuty ekranu, sztuczne kliknięcia) obsługuje debug_harness.gd.
 extends Node3D
 
+const Player = preload("res://scripts/player.gd")
+const WeaponCombat = preload("res://scripts/weapon_combat.gd")
+const Layers = preload("res://scripts/layers.gd")
 const CityGenerator = preload("res://scripts/city_generator.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Weather = preload("res://scripts/weather.gd")

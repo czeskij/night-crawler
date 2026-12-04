@@ -1,4 +1,3 @@
-class_name Layers
 extends RefCounted
 
 ## Warstwy kolizji (bity): świat, gracz, przechodnie, Cienie.

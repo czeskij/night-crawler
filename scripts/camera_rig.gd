@@ -5,6 +5,8 @@
 ## zdradza tych, które dopiero nadchodzą z daleka.
 extends Node3D
 
+const Enemy = preload("res://scripts/enemy.gd")
+
 signal attack_clicked(position)
 
 const PITCH := deg_to_rad(-50.0)

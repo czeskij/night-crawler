@@ -1,4 +1,3 @@
-class_name WeaponCombat
 extends Node
 ## Wspólny interfejs broni gracza. Gracz, HUD i main.gd rozmawiają z bronią tylko przez
 ## te metody, więc nowa broń to nowa podklasa i jeden wpis w `Player.weapons`.

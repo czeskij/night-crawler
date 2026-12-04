@@ -6,6 +6,7 @@
 ## więc wszystko trzyma siatkę pixel artu.
 extends Control
 
+const Player = preload("res://scripts/player.gd")
 const Figure = preload("res://scripts/figure.gd")
 
 const MARGIN := 8        # odstęp od krawędzi ekranu

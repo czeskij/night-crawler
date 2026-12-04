@@ -1,4 +1,3 @@
-class_name Synth
 extends RefCounted
 ## Wspólna końcówka proceduralnych dźwięków: zamienia próbki na gotowy strumień audio.
 

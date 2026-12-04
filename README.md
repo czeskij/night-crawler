@@ -105,9 +105,9 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   ten interfejs, więc nowa broń to nowa podklasa i jeden wpis w `Player.weapons`.
 - **Części sylwetki** (ręce, łokcie, uchwyt broni) są dostępne przez `Figure.rig(postać)`
   (`scripts/figure_rig.gd`) zamiast przez ścieżki węzłów wpisywane ręcznie.
-- **Klasy globalne** (`Player`, `Enemy`, `WeaponCombat`, `Layers`, `Synth`) są zadeklarowane przez
-  `class_name`. Godot rejestruje je przy otwarciu projektu w edytorze; przy uruchamianiu z wiersza poleceń
-  po świeżym klonie albo dodaniu nowej klasy trzeba raz wykonać `godot --headless --path . --import`.
+- **Typy między skryptami** idą przez stałe `preload` na górze pliku (np. `const Enemy = preload(...)`),
+  tak jak reszta projektu. Celowo nie ma `class_name`: otwarty edytor nie zawsze zauważa, że istniejący
+  skrypt dostał nazwę klasy po zmianie gałęzi, i projekt przestaje się wtedy uruchamiać.
 - **Flagi testowe** (zrzuty ekranu, sztuczne kliknięcia, przeciwnicy przy graczu) są opisane na górze
   `scripts/debug_harness.gd`.
 - **Test dymny:** `tools/smoke.sh [ścieżka do Godota]` uruchamia grę bez okna z walką każdą bronią

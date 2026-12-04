@@ -2,7 +2,11 @@
 ## odrzut wybijający rękę w górę, chwila celowania i opuszczenie.
 ## Efekty: błysk z lufy ze światłem (oświetla deszcz), smuga pocisku, iskry w miejscu
 ## trafienia, wylatująca łuska, huk z echem odbitym od kamienic.
-extends WeaponCombat
+extends "res://scripts/weapon_combat.gd"
+
+const Enemy = preload("res://scripts/enemy.gd")
+const Layers = preload("res://scripts/layers.gd")
+const Synth = preload("res://scripts/synth.gd")
 
 ## obrażenia strzału losowane z zakresu: Cień (70 HP) pada po 2–3 trafieniach
 const DAMAGE_MIN := 30.0

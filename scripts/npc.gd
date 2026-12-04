@@ -1,6 +1,7 @@
 ## Przechodzień: wędruje między losowymi punktami siatki nawigacji.
 extends CharacterBody3D
 
+const Layers = preload("res://scripts/layers.gd")
 const Figure = preload("res://scripts/figure.gd")
 
 var speed := 1.5
