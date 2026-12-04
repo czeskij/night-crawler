@@ -1,6 +1,8 @@
-## Kamera izometryczna podążająca za graczem. Obrót Q/E co 45°, zoom Ctrl+kółkiem albo klawiszami −/=.
-## Lewy przycisk myszy to atak w stronę kursora (cięcie albo strzał); ruch jest tylko z klawiatury.
-## Kamera żyje w SubViewporcie widoku pikselowego (pixel_view.gd) i jest przyciągana do siatki pikseli.
+## Kamera izometryczna podążająca za graczem, pod stałym kątem (bez obracania).
+## Zoom jest dynamiczny: jeden poziom do przemieszczania się i płynne przybliżenie, gdy Cienie
+## są już przy graczu. Im więcej ich walczy naraz, tym słabsze przybliżenie.
+## Kamera reaguje tylko na Cienie w zasięgu walki (i tak widoczne na ekranie), więc nie
+## zdradza tych, które dopiero nadchodzą z daleka.
 extends Node3D
 
 signal attack_clicked(position)
@@ -10,10 +12,28 @@ const PITCH := deg_to_rad(-50.0)
 var target: Node3D
 var view: CanvasLayer  # pixel_view.gd
 var camera: Camera3D
-var distance := 46.0
-var distance_target := 46.0
+## odległość kamery przy przemieszczaniu się; dalej kamera nigdy nie odjeżdża
+const TRAVEL_DIST := 46.0
+## najbliższe ujęcie: walka z jednym Cieniem
+const COMBAT_NEAR := 32.0
+## Cień liczy się do walki w pełni poniżej FIGHT_IN, wcale powyżej FIGHT_OUT, a pomiędzy
+## częściowo, żeby kamera nie skakała, gdy przekracza granicę
+const FIGHT_IN := 6.0
+const FIGHT_OUT := 11.0
+## każdy kolejny walczący Cień odsuwa kamerę o tyle metrów
+const PER_ENEMY := 4.0
+## po walce kamera jeszcze chwilę czeka, zanim wróci do poziomu podróżnego
+const CALM_DELAY := 1.6
+## tempo zmiany zoomu (1/s): powolne, żeby przejścia były płynne
+const ZOOM_RATE := 1.6
+
+var distance := TRAVEL_DIST
+var distance_target := TRAVEL_DIST
 var yaw_target := deg_to_rad(45.0)
+## false = stała odległość (zrzuty testowe z --dist)
+var dynamic_zoom := true
 var _shake := 0.0
+var _calm := CALM_DELAY
 
 
 func _ready() -> void:
@@ -59,14 +79,36 @@ func _process(delta: float) -> void:
 	_shake = maxf(_shake - delta * 6.0, 0.0)
 	if target:
 		global_position = global_position.lerp(target.global_position, 1.0 - exp(-6.0 * delta))
-	rotation.y = lerp_angle(rotation.y, yaw_target, 1.0 - exp(-8.0 * delta))
-	distance = lerpf(distance, distance_target, 1.0 - exp(-8.0 * delta))
+	rotation.y = yaw_target
+	if dynamic_zoom:
+		_update_zoom_target(delta)
+	distance = lerpf(distance, distance_target, 1.0 - exp(-ZOOM_RATE * delta))
 	_update_camera()
 
 
-## Krok przybliżenia (-1) lub oddalenia (1).
-func zoom(step: int) -> void:
-	distance_target = clampf(distance_target + 3.0 * step, 18.0, 80.0)
+## Wybiera docelową odległość kamery na podstawie Cieni walczących tuż przy graczu.
+func _update_zoom_target(delta: float) -> void:
+	if target == null:
+		return
+	var closest := 0.0  # waga najbliższego walczącego (0..1)
+	var total := 0.0    # suma wag, czyli "ilu ich walczy"
+	for e in get_tree().get_nodes_in_group("enemies"):
+		# 0 = błąka się, 6 = martwy (enemy.gd State); reszta to pościg i atak
+		var st: int = e.get("state")
+		if st == 0 or st == 6:
+			continue
+		var d: float = (e as Node3D).global_position.distance_to(target.global_position)
+		var w := 1.0 - smoothstep(FIGHT_IN, FIGHT_OUT, d)
+		closest = maxf(closest, w)
+		total += w
+	if closest <= 0.0:
+		_calm += delta
+		if _calm >= CALM_DELAY:
+			distance_target = TRAVEL_DIST
+		return
+	_calm = 0.0
+	var combat := minf(COMBAT_NEAR + PER_ENEMY * maxf(total - 1.0, 0.0), TRAVEL_DIST)
+	distance_target = lerpf(TRAVEL_DIST, combat, closest)
 
 
 func mouse_to_ground(screen_pos: Vector2):
@@ -81,18 +123,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			attack_clicked.emit(mouse_to_ground(mb.position))
-		# samo kółko zmienia broń (main.gd), z Ctrl przybliża i oddala
-		elif mb.pressed and mb.ctrl_pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom(-1)
-			get_viewport().set_input_as_handled()
-		elif mb.pressed and mb.ctrl_pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom(1)
-			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("zoom_in", true):
-		zoom(-1)
-	elif event.is_action_pressed("zoom_out", true):
-		zoom(1)
-	elif event.is_action_pressed("rotate_left"):
-		yaw_target += PI / 4.0
-	elif event.is_action_pressed("rotate_right"):
-		yaw_target -= PI / 4.0

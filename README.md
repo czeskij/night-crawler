@@ -30,9 +30,7 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 |---|---|
 | WASD / strzałki | ruch bezpośredni względem kamery |
 | Shift | bieg (zużywa staminę; listwa pod życiem) |
-| Q / E | obrót kamery o 45° |
 | Kółko myszy | zmiana broni (miecz → pistolet → strzelba) |
-| Ctrl+kółko, − / = | przybliżenie i oddalenie |
 | F | latarka |
 | 1 / 2 / 3 | broń w lewej ręce: miecz / pistolet / strzelba |
 | LPM | miecz: cięcie w stronę kursora, kolejne kliknięcia to combo 3 cięć; pistolet: strzał; strzelba: 7 śrucin w wachlarzu |
@@ -48,8 +46,11 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 
 - **Kamera** (`scripts/camera_rig.gd`): perspektywa o wąskim kącie widzenia pod kątem 50°.
   Wygląda prawie jak rzut izometryczny, ale dobrze współpracuje z odbiciami i mgłą.
-- **Postać** (`scripts/figure.gd`): płaszcz z kapturem, twarzy nigdy nie widać spod parasola.
-  Nogi i ręce na zawiasach dają animację kroków, lewa ręka trzyma wybraną broń.
+  Kąt jest stały, a zoom dynamiczny: jeden poziom do przemieszczania się i płynne przybliżenie, gdy Cienie
+  są już przy graczu (słabsze, im więcej ich walczy naraz). Cienie nadchodzące z daleka nie ruszają kamery.
+- **Postać** (`scripts/figure.gd`): protagonista w fedorze i długim płaszczu z postawionym kołnierzem,
+  twarz w cieniu ze świecącymi oczami. Nogi i ręce na zawiasach (z kolanami i łokciami) dają animację
+  kroków, lewa ręka trzyma wybraną broń.
   Kroki mają cichy, mokry dźwięk generowany przy starcie (`scripts/footsteps.gd`).
   Kolor parasola i broń zapisują się w `user://settings.cfg`.
 - **Walka mieczem** (`scripts/sword_combat.gd`): ręcznie kluczowane pozy z rwanymi przejściami,
