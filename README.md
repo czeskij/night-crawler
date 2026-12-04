@@ -29,7 +29,7 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 | Klawisz | Akcja |
 |---|---|
 | WASD / strzałki | ruch bezpośredni względem kamery |
-| Shift | bieg |
+| Shift | bieg (zużywa staminę; listwa pod życiem) |
 | Q / E | obrót kamery o 45° |
 | Kółko myszy | zmiana broni (miecz → pistolet → strzelba) |
 | Ctrl+kółko, − / = | przybliżenie i oddalenie |
@@ -62,8 +62,9 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   Mocny odrzut i błysk, głęboki huk z echem, a po strzale przeładowanie „flipem”: broń robi pełny obrót
   wokół dłoni (lufa najpierw w dół), dźwignia otwiera się w locie, czerwona łuska wylatuje w górę, a po powrocie
   zamek domyka się ciężkim „czk-CZAK”. Całość trwa 0,36 s, więc mieści się w przerwie między strzałami.
-- **HUD broni** (`scripts/weapon_hud.gd`): biały kwadrat z pikselową ikoną wybranej broni w prawym górnym rogu;
-  odnowienie to poświata znikająca jak wskazówka zegara cofająca się w przeciwną stronę.
+- **HUD** (`scripts/weapon_hud.gd`): w lewym dolnym rogu, w stylu kieszonkowego zegarka. Na mosiężnej tarczy
+  pikselowa ikona wybranej broni; odnowienie to wskazówka cofająca się do godziny 12. Obok listwa życia
+  z podziałką i cienka listwa staminy (szarzeje po wyczerpaniu).
   Mały biały celownik: z mieczem stoi przed graczem w stronę kursora, z bronią palną zastępuje kursor myszy.
 - **Przeciwnicy** (`scripts/enemy.gd`, `scripts/enemy_director.gd`): „Cienie”, czarne jak smoła
   sylwetki bez nóg, z żarzącym się konturem (`shaders/shadow_body.gdshader`), unoszące się w dymie,
