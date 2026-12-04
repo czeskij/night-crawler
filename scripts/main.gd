@@ -14,6 +14,9 @@ const Figure = preload("res://scripts/figure.gd")
 const EnemyDirector = preload("res://scripts/enemy_director.gd")
 const WeaponHud = preload("res://scripts/weapon_hud.gd")
 const DebugHarness = preload("res://scripts/debug_harness.gd")
+## font pikselowy narysowany pod 16 px: ostry tylko w tym rozmiarze i jego wielokrotnościach
+const UI_FONT = preload("res://fonts/Ithaca.ttf")
+const UI_FONT_SIZE := 16
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -216,14 +219,17 @@ func _setup_hud() -> void:
 	hud = Label.new()
 	hud.position = Vector2(6, 4)
 	hud.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9, 0.8))
-	hud.add_theme_font_size_override("font_size", 10)
+	hud.add_theme_font_override("font", UI_FONT)
+	hud.add_theme_font_size_override("font_size", UI_FONT_SIZE)
+	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	layer.add_child(hud)
 	help = Label.new()
 	help.position = Vector2(6, 20)
 	help.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0, 0.85))
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	help.add_theme_font_size_override("font_size", 10)
-	help.add_theme_constant_override("line_spacing", -2)
+	help.add_theme_font_override("font", UI_FONT)
+	help.add_theme_font_size_override("font_size", UI_FONT_SIZE)
+	help.add_theme_constant_override("line_spacing", -3)
 	help.text = "WASD / strzałki – ruch\nShift – bieg (zużywa staminę)\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
 	layer.add_child(help)
 

@@ -67,6 +67,9 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   pikselowa ikona wybranej broni; odnowienie to wskazówka cofająca się do godziny 12. Obok listwa życia
   z podziałką i cienka listwa staminy (szarzeje po wyczerpaniu).
   Mały biały celownik: z mieczem stoi przed graczem w stronę kursora, z bronią palną zastępuje kursor myszy.
+- **Font** (`fonts/Ithaca.ttf`, autor GGBotNet, licencja SIL OFL w `fonts/Ithaca-LICENSE.txt`): pikselowy,
+  narysowany pod 16 px, więc jest ostry tylko w tym rozmiarze i jego wielokrotnościach. Wygładzanie
+  jest wyłączone w ustawieniach importu. Używają go napisy HUD-u i pomoc; neony w mieście mają font domyślny.
 - **Przeciwnicy** (`scripts/enemy.gd`, `scripts/enemy_director.gd`): „Cienie”, czarne jak smoła
   sylwetki bez nóg, z żarzącym się konturem (`shaders/shadow_body.gdshader`), unoszące się w dymie,
   ze świecącymi oczami, czerwoną poświatą i szponami; cięcie szponami zostawia czerwony ślad. Wałęsają się, a gdy zobaczą gracza, gonią go
