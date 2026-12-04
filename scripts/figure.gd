@@ -1,5 +1,6 @@
-## Prosta proceduralna sylwetka: płaszcz, nogi i ręce na zawiasach, opcjonalnie parasol,
-## kaptur zamiast twarzy i broń (miecz, pistolet albo strzelba) w wolnej, lewej ręce.
+## Proceduralna sylwetka: bryły toczone z przekrojów (tułów, kończyny, głowa), ręce i nogi
+## na zawiasach z łokciami i kolanami, płaszcz z połami, opcjonalnie parasol, kaptur
+## i broń (miecz, pistolet albo strzelba) w wolnej, lewej ręce.
 ## Postać patrzy w -Z; prawa ręka (+X) trzyma parasol, lewa (-X) broń.
 extends RefCounted
 
@@ -11,14 +12,23 @@ const LEG_LEN := THIGH_LEN + SHIN_LEN
 const WAIST_Y := 1.0
 const COAT_LEN := 0.72
 const SHOULDER := Vector3(0.24, 1.42, 0.0)
-const ARM_LEN := 0.56
-## kąt uniesienia ręki trzymającej parasol (obrót wokół X, dodatni = do przodu)
-const UMBRELLA_ARM := 0.7
-## środek czaszy parasola: nad głową, żeby z kamery nigdy nie było widać twarzy
-const CANOPY_POS := Vector3(0.03, 2.1, -0.04)
+## ramię i przedramię; dłoń (uchwyt broni) jest na końcu przedramienia
+const UPPER_ARM := 0.29
+const FOREARM := 0.27
+const ARM_LEN := UPPER_ARM + FOREARM
+## ręka z parasolem: ramię prawie przy tułowiu, łokieć zgięty, dłoń przed piersią
+const UMB_UPPER := 0.25
+const UMB_ELBOW := 1.75
+## lekkie ugięcie łokcia wolnej ręki w spoczynku
+const ELBOW_REST := 0.18
+## środek czaszy parasola: nad głową i prawym barkiem, żeby z kamery nie było widać twarzy,
+## a kij szedł prawie pionowo do dłoni i mijał rondo kapelusza
+const CANOPY_POS := Vector3(0.15, 2.12, -0.12)
 
 enum Weapon { NONE, SWORD, PISTOL, SHOTGUN }
 const WEAPON_NAMES := ["brak", "miecz", "pistolet", "strzelba"]
+
+static var _mesh_cache := {}
 
 
 static func mat(color: Color, rough := 0.5, metal := 0.0) -> StandardMaterial3D:
@@ -55,35 +65,108 @@ static func _box(size: Vector3) -> BoxMesh:
 	return bm
 
 
-## Wycinek stożka (poła płaszcza) od kąta a0 do a1; kąt 0 = przód (-Z), 90° = prawo (+X).
-## Górna krawędź na y = 0 (zawias w talii), dolna na y = -height.
-static func _panel(a0: float, a1: float, r_top: float, r_bottom: float, height: float, segments := 4) -> ArrayMesh:
+static func _sphere(radius: float) -> SphereMesh:
+	var sm := SphereMesh.new()
+	sm.radius = radius
+	sm.height = radius * 2.0
+	sm.radial_segments = 10
+	sm.rings = 5
+	return sm
+
+
+## Trójkąt z gładkimi normalnymi; kolejność wierzchołków dobierana tak, żeby przód był na zewnątrz.
+static func _smooth_tri(st: SurfaceTool, p: Array, n: Array) -> void:
+	var order := [0, 1, 2]
+	if ((p[1] - p[0]) as Vector3).cross(p[2] - p[0]).dot(n[0] + n[1] + n[2]) > 0.0:
+		order = [0, 2, 1]
+	for i in order:
+		st.set_normal(n[i])
+		st.add_vertex(p[i])
+
+
+## Bryła "toczona" z przekrojów ułożonych wzdłuż osi Y, gładko cieniowana, zamknięta z obu końców.
+## Pierścień to [y, promień X, promień Z, przesunięcie Z, przesunięcie X]; `n` to wykładnik
+## superelipsy: 2 = elipsa, więcej = przekrój bliższy zaokrąglonemu prostokątowi (tułów, but).
+static func _loft(key: String, rings: Array, seg := 10, n := 2.0) -> ArrayMesh:
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var grid := []
+	var centers: Array[Vector3] = []
+	for r in rings:
+		var y: float = r[0]
+		var rx: float = r[1]
+		var rz: float = r[2]
+		var cz: float = r[3] if r.size() > 3 else 0.0
+		var cx: float = r[4] if r.size() > 4 else 0.0
+		var row: Array[Vector3] = []
+		for j in seg:
+			var a := TAU * j / seg
+			var c := cos(a)
+			var s := sin(a)
+			row.append(Vector3(cx + rx * signf(c) * pow(absf(c), 2.0 / n), y, cz + rz * signf(s) * pow(absf(s), 2.0 / n)))
+		grid.append(row)
+		centers.append(Vector3(cx, y, cz))
+	var last := rings.size() - 1
+	var normals := []
+	for i in rings.size():
+		var row: Array[Vector3] = []
+		for j in seg:
+			var around: Vector3 = grid[i][(j + 1) % seg] - grid[i][(j + seg - 1) % seg]
+			var along: Vector3 = grid[mini(i + 1, last)][j] - grid[maxi(i - 1, 0)][j]
+			var out: Vector3 = grid[i][j] - centers[i]
+			var nrm := around.cross(along).normalized()
+			if nrm.dot(out) < 0.0:
+				nrm = -nrm
+			row.append(nrm)
+		normals.append(row)
+
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var slope := (r_bottom - r_top) / height
+	for i in last:
+		for j in seg:
+			var j1 := (j + 1) % seg
+			_smooth_tri(st, [grid[i][j], grid[i][j1], grid[i + 1][j1]], [normals[i][j], normals[i][j1], normals[i + 1][j1]])
+			_smooth_tri(st, [grid[i][j], grid[i + 1][j1], grid[i + 1][j]], [normals[i][j], normals[i + 1][j1], normals[i + 1][j]])
+	# denka
+	for cap in [[0, 1], [last, last - 1]]:
+		var i: int = cap[0]
+		var nrm := (centers[i] - centers[cap[1]]).normalized()
+		for j in seg:
+			_smooth_tri(st, [centers[i], grid[i][j], grid[i][(j + 1) % seg]], [nrm, nrm, nrm])
+	var mesh := st.commit()
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+## Wycinek rozszerzającej się rury o eliptycznym przekroju (poła płaszcza, kołnierz) od kąta a0
+## do a1; kąt 0 = przód (-Z), 90° = prawo (+X). Promienie to (X, Z).
+## Górna krawędź na y = 0 (zawias w talii), dolna na y = -height.
+static func _panel(a0: float, a1: float, top: Vector2, bottom: Vector2, height: float, segments := 4) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var slope := (bottom.x - top.x) / height
+	var pts := []
+	for i in segments + 1:
+		var t := deg_to_rad(lerpf(a0, a1, float(i) / segments))
+		var d := Vector3(sin(t), 0, -cos(t))
+		var nrm := (Vector3(d.x * top.y, 0, d.z * top.x).normalized() + Vector3(0, slope, 0)).normalized()
+		pts.append([Vector3(d.x * top.x, 0, d.z * top.y), Vector3(d.x * bottom.x, -height, d.z * bottom.y), nrm])
 	for i in segments:
-		var t0 := deg_to_rad(lerpf(a0, a1, float(i) / segments))
-		var t1 := deg_to_rad(lerpf(a0, a1, float(i + 1) / segments))
-		var d0 := Vector3(sin(t0), 0, -cos(t0))
-		var d1 := Vector3(sin(t1), 0, -cos(t1))
-		var n0 := (d0 + Vector3(0, slope, 0)).normalized()
-		var n1 := (d1 + Vector3(0, slope, 0)).normalized()
-		var quad := [[d0 * r_top, n0], [d1 * r_top, n1], [d1 * r_bottom + Vector3(0, -height, 0), n1],
-			[d0 * r_top, n0], [d1 * r_bottom + Vector3(0, -height, 0), n1], [d0 * r_bottom + Vector3(0, -height, 0), n0]]
-		for v in quad:
-			st.set_normal(v[1])
-			st.add_vertex(v[0])
+		var a: Array = pts[i]
+		var b: Array = pts[i + 1]
+		_smooth_tri(st, [a[0], b[0], b[1]], [a[2], b[2], b[2]])
+		_smooth_tri(st, [a[0], b[1], a[1]], [a[2], b[2], a[2]])
 	return st.commit()
 
 
-## Kończyna: węzeł-zawias w punkcie `pivot`, mesh zwisa w dół na długość `length`.
-## Zwraca zawias; na końcu kończyny jest węzeł "End" (dłoń / stopa).
-static func _limb(parent: Node3D, limb_name: String, pivot: Vector3, length: float, radius: float, material: Material) -> Node3D:
+## Zawias w punkcie `pivot` z bryłą zwisającą w dół na długość `length`.
+## Zwraca zawias; na końcu jest węzeł "End" (łokieć / kolano / stopa).
+static func _limb(parent: Node3D, limb_name: String, pivot: Vector3, length: float, mesh: Mesh, material: Material) -> Node3D:
 	var joint := Node3D.new()
 	joint.name = limb_name
 	joint.position = pivot
 	parent.add_child(joint)
-	_mesh(joint, _cyl(radius, radius * 0.85, length, 6), material, Vector3(0, -length * 0.5, 0))
+	_mesh(joint, mesh, material)
 	var end := Node3D.new()
 	end.name = "End"
 	end.position = Vector3(0, -length, 0)
@@ -91,7 +174,35 @@ static func _limb(parent: Node3D, limb_name: String, pivot: Vector3, length: flo
 	return joint
 
 
-static func build(coat: Color, umbrella_color = null, hat := false, hooded := false) -> Node3D:
+## Ręka: ramię (zawias w barku) -> End -> Elbow (zawias) -> Hand (dłoń, uchwyt).
+static func _arm(chest: Node3D, arm_name: String, pivot: Vector3, sleeve: Material, skin: Material) -> Node3D:
+	var upper := _loft("arm_upper", [[0.045, 0.04, 0.045], [0.0, 0.072, 0.076], [-0.14, 0.066, 0.07],
+		[-UPPER_ARM, 0.058, 0.06]], 8)
+	var arm := _limb(chest, arm_name, pivot, UPPER_ARM, upper, sleeve)
+	var elbow := Node3D.new()
+	elbow.name = "Elbow"
+	arm.get_node("End").add_child(elbow)
+	_mesh(elbow, _sphere(0.059), sleeve)
+	# rękaw zwęża się do nadgarstka i kończy mankietem
+	_mesh(elbow, _loft("arm_fore", [[0.0, 0.056, 0.058], [-0.1, 0.055, 0.057], [-0.2, 0.048, 0.05],
+		[-0.205, 0.055, 0.057], [-0.235, 0.055, 0.057]], 8), sleeve)
+	var hand := Node3D.new()
+	hand.name = "Hand"
+	hand.position.y = -FOREARM
+	elbow.add_child(hand)
+	# dłoń zwrócona do uda: wąska w X, szeroka w Z, palce lekko podwinięte do przodu
+	_mesh(hand, _loft("hand", [[0.05, 0.02, 0.026], [0.0, 0.025, 0.04], [-0.045, 0.024, 0.038, -0.006],
+		[-0.075, 0.016, 0.022, -0.016]], 8, 2.4), skin)
+	return arm
+
+
+static func _dir(angle: float) -> Vector3:
+	return Vector3(0, -cos(angle), -sin(angle))
+
+
+## `noir`: wygląd protagonisty z plakatu: fedora, postawiony kołnierz, długi płaszcz z klapami
+## i paskiem oraz twarz w cieniu, z której świecą tylko oczy.
+static func build(coat: Color, umbrella_color = null, hat := false, hooded := false, noir := false) -> Node3D:
 	var root := Node3D.new()
 
 	var body := Node3D.new()
@@ -99,8 +210,11 @@ static func build(coat: Color, umbrella_color = null, hat := false, hooded := fa
 	root.add_child(body)
 
 	var coat_mat := mat(coat, 0.35)
+	var trim := mat(coat.darkened(0.5), 0.5)
 	var trousers := mat(Color(0.05, 0.05, 0.06), 0.6)
 	var shoe := mat(Color(0.02, 0.02, 0.025), 0.25, 0.2)
+	var skin := mat(Color(0.75, 0.58, 0.47), 0.6)
+	var glove := mat(Color(0.04, 0.035, 0.03), 0.5)
 
 	# miednica (nogi i poły płaszcza) i klatka (tułów, ręce, głowa) skręcają się przeciwnie
 	var pelvis := Node3D.new()
@@ -111,78 +225,145 @@ static func build(coat: Color, umbrella_color = null, hat := false, hooded := fa
 	chest.name = "Chest"
 	body.add_child(chest)
 
-	# nogi: udo + goleń + but
+	# biodra, a pod nimi nogi: udo, kolano, łydka i but z noskiem i obcasem
+	_mesh(pelvis, _loft("hips", [[-0.26, 0.09, 0.08], [-0.14, 0.15, 0.115], [0.03, 0.165, 0.115]], 10, 2.4), trousers)
+	var thigh_mesh := _loft("thigh", [[0.03, 0.07, 0.075], [-0.05, 0.082, 0.088], [-0.24, 0.074, 0.08],
+		[-THIGH_LEN, 0.06, 0.064]], 8)
+	var shin_mesh := _loft("shin", [[0.0, 0.06, 0.064], [-0.13, 0.058, 0.066, 0.012], [-0.3, 0.048, 0.052, 0.006],
+		[-SHIN_LEN, 0.046, 0.05]], 8)
+	# but toczony wzdłuż stopy (po obrocie +Y bryły to pięta, -Y to nosek), podeszwa płaska
+	var shoe_mesh := _loft("shoe", [[0.085, 0.034, 0.028, -0.003], [0.05, 0.046, 0.04, -0.015],
+		[-0.05, 0.05, 0.036, -0.011], [-0.14, 0.048, 0.03, -0.005], [-0.185, 0.04, 0.024, 0.001], [-0.2, 0.025, 0.016, 0.006]], 8, 2.6)
 	for side in [-1.0, 1.0]:
-		var thigh := _limb(pelvis, "LegL" if side < 0.0 else "LegR", Vector3(0.09 * side, HIP_Y - WAIST_Y, 0), THIGH_LEN, 0.075, trousers)
-		var shin := _limb(thigh.get_node("End"), "Shin", Vector3.ZERO, SHIN_LEN, 0.062, trousers)
+		var thigh := _limb(pelvis, "LegL" if side < 0.0 else "LegR", Vector3(0.09 * side, HIP_Y - WAIST_Y, 0), THIGH_LEN, thigh_mesh, trousers)
+		var shin := _limb(thigh.get_node("End"), "Shin", Vector3.ZERO, SHIN_LEN, shin_mesh, trousers)
+		_mesh(shin, _sphere(0.061), trousers)
 		var foot := Node3D.new()
 		foot.name = "Foot"
 		shin.get_node("End").add_child(foot)
-		_mesh(foot, _box(Vector3(0.11, 0.07, 0.26)), shoe, Vector3(0, 0.0, -0.06))
+		_mesh(foot, shoe_mesh, shoe, Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		_mesh(foot, _box(Vector3(0.07, 0.022, 0.07)), shoe, Vector3(0, -0.025, 0.045))
 
-	# płaszcz: górna część sztywna, dół z czterech pół na zawiasach w talii
-	_mesh(chest, _cyl(0.2, 0.25, 0.52), coat_mat, Vector3(0, WAIST_Y + 0.24, 0))
-	var sm := SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.3
-	_mesh(chest, sm, coat_mat, Vector3(0, 1.48, 0))
-	_mesh(chest, _cyl(0.258, 0.258, 0.06, 8), mat(coat.darkened(0.55), 0.5), Vector3(0, WAIST_Y + 0.02, 0))
+	# tułów: talia, klatka, barki opadające do szyi; płaszcz przepasany paskiem
+	_mesh(chest, _loft("torso", [[0.97, 0.185, 0.13], [1.06, 0.18, 0.125], [1.2, 0.198, 0.14, -0.006],
+		[1.34, 0.214, 0.14, -0.006], [1.43, 0.21, 0.124], [1.49, 0.15, 0.1, 0.004], [1.535, 0.07, 0.068, 0.008]], 12, 2.6), coat_mat)
+	_mesh(chest, _loft("belt", [[1.0, 0.192, 0.137], [1.05, 0.19, 0.135]], 12, 2.6), trim)
+	# dół płaszcza z czterech pół na zawiasach w talii; z przodu rozcięcie, z tyłu rozporek
 	var flap_mat := coat_mat.duplicate() as StandardMaterial3D
 	flap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# [nazwa, od, do, promień dołu]; z przodu rozcięcie, z tyłu rozporek
-	for f in [["FlapFR", 7.0, 94.0, 0.37], ["FlapBR", 86.0, 181.0, 0.39],
-			["FlapBL", 179.0, 274.0, 0.39], ["FlapFL", 266.0, 353.0, 0.37]]:
+	var hem := Vector2(0.28, 0.235) if noir else Vector2(0.26, 0.22)
+	var coat_len := COAT_LEN + (0.12 if noir else 0.0)
+	for f in [["FlapFR", 6.0, 94.0], ["FlapBR", 86.0, 181.0], ["FlapBL", 179.0, 274.0], ["FlapFL", 266.0, 354.0]]:
 		var flap := MeshInstance3D.new()
 		flap.name = f[0]
-		flap.mesh = _panel(f[1], f[2], 0.255, f[3], COAT_LEN)
+		flap.mesh = _panel(f[1], f[2], Vector2(0.192, 0.137), hem, coat_len, 5)
 		flap.material_override = flap_mat
 		pelvis.add_child(flap)
 
-	# głowa albo kaptur
-	var hm := SphereMesh.new()
-	if hooded:
-		hm.radius = 0.17
-		hm.height = 0.36
-		_mesh(chest, hm, coat_mat, Vector3(0, 1.72, 0.02))
+	# głowa: kaptur, zwykła twarz albo protagonista w fedorze
+	if noir:
+		_build_noir_details(chest, coat_mat)
+	elif hooded:
+		_mesh(chest, _loft("hood", [[1.5, 0.1, 0.1, 0.02], [1.6, 0.15, 0.16, 0.02], [1.73, 0.168, 0.178, 0.02],
+			[1.84, 0.13, 0.15, 0.03], [1.9, 0.05, 0.07, 0.04]], 10), coat_mat)
 	else:
-		hm.radius = 0.14
-		hm.height = 0.3
-		_mesh(chest, hm, mat(Color(0.75, 0.58, 0.47), 0.6), Vector3(0, 1.72, 0))
-
-	if hat:
-		var hat_mat := mat(Color(0.08, 0.07, 0.06), 0.3)
-		_mesh(chest, _cyl(0.28, 0.28, 0.03), hat_mat, Vector3(0, 1.82, 0))
-		_mesh(chest, _cyl(0.13, 0.16, 0.16), hat_mat, Vector3(0, 1.9, 0))
+		_build_head(chest, skin)
+		if hat:
+			var hat_mat := mat(Color(0.08, 0.07, 0.06), 0.3)
+			_mesh(chest, _loft("hat_brim", [[1.822, 0.17, 0.18], [1.83, 0.19, 0.2], [1.84, 0.17, 0.18]], 12), hat_mat)
+			_mesh(chest, _loft("hat_crown", [[1.83, 0.097, 0.108], [1.92, 0.092, 0.104], [1.945, 0.07, 0.08]], 10), hat_mat)
+		else:
+			_mesh(chest, _loft("hair", [[1.73, 0.093, 0.09, 0.02], [1.8, 0.093, 0.102, 0.012],
+				[1.86, 0.07, 0.08, 0.01], [1.885, 0.03, 0.036, 0.01]], 10, 2.2), mat(Color(0.07, 0.05, 0.04), 0.7))
 
 	# ręce w rękawach płaszcza; lewa ma uchwyt na broń
-	var arm_l := _limb(chest, "ArmL", Vector3(-SHOULDER.x, SHOULDER.y, 0), ARM_LEN, 0.065, coat_mat)
-	var arm_r := _limb(chest, "ArmR", SHOULDER, ARM_LEN, 0.065, coat_mat)
-	var glove := mat(Color(0.04, 0.035, 0.03), 0.5)
-	for arm in [arm_l, arm_r]:
-		var hand := SphereMesh.new()
-		hand.radius = 0.055
-		hand.height = 0.11
-		_mesh(arm.get_node("End"), hand, glove)
+	var hand_mat := skin if noir else glove
+	var arm_l := _arm(chest, "ArmL", Vector3(-SHOULDER.x, SHOULDER.y, 0), coat_mat, hand_mat)
+	var arm_r := _arm(chest, "ArmR", SHOULDER, coat_mat, hand_mat)
+	(arm_l.get_node("End/Elbow") as Node3D).rotation.x = ELBOW_REST
+	(arm_r.get_node("End/Elbow") as Node3D).rotation.x = ELBOW_REST
 	var holder := Node3D.new()
 	holder.name = "Weapon"
-	arm_l.get_node("End").add_child(holder)
+	arm_l.get_node("End/Elbow/Hand").add_child(holder)
 
 	if umbrella_color != null:
-		arm_r.rotation.x = UMBRELLA_ARM
+		arm_r.rotation.x = UMB_UPPER
+		(arm_r.get_node("End/Elbow") as Node3D).rotation.x = UMB_ELBOW
 		var umb := Node3D.new()
 		umb.name = "Umbrella"
 		umb.position = CANOPY_POS
 		body.add_child(umb)
 		_build_umbrella(umb, umbrella_color)
-		# kij od czaszy do dłoni (dłoń liczona dla spoczynkowej pozycji ręki)
-		var grip := SHOULDER + Vector3(0, -cos(UMBRELLA_ARM), -sin(UMBRELLA_ARM)) * ARM_LEN
+		# kij od czaszy do dłoni (dłoń liczona dla spoczynkowej pozy ręki), poniżej dłoni rączka
+		var grip := SHOULDER + _dir(UMB_UPPER) * UPPER_ARM + _dir(UMB_UPPER + UMB_ELBOW) * FOREARM
 		var top := CANOPY_POS
-		var stick := _mesh(body, _cyl(0.014, 0.014, top.distance_to(grip) + 0.08, 4),
+		var axis := (top - grip).normalized()
+		var stick := _mesh(body, _cyl(0.012, 0.012, top.distance_to(grip), 5),
 			mat(Color(0.1, 0.1, 0.1), 0.4, 0.6), (top + grip) * 0.5)
 		stick.name = "Stick"
-		stick.basis = Basis(Quaternion(Vector3.UP, (top - grip).normalized()))
+		stick.basis = Basis(Quaternion(Vector3.UP, axis))
+		var handle := _mesh(body, _cyl(0.02, 0.023, 0.17, 6), mat(Color(0.16, 0.08, 0.04), 0.5), grip - axis * 0.04)
+		handle.name = "Handle"
+		handle.basis = stick.basis
 
 	return root
+
+
+## Głowa z żuchwą i nosem na szyi.
+static func _build_head(chest: Node3D, skin: Material) -> void:
+	_mesh(chest, _loft("neck", [[1.5, 0.058, 0.06, 0.012], [1.63, 0.05, 0.055, 0.012]], 8), skin)
+	_mesh(chest, _loft("head", [[1.578, 0.03, 0.036, -0.036], [1.61, 0.062, 0.074, -0.016], [1.67, 0.081, 0.094, -0.005],
+		[1.74, 0.089, 0.1], [1.8, 0.087, 0.098, 0.005], [1.85, 0.066, 0.076, 0.006], [1.877, 0.03, 0.034, 0.006]], 10, 2.2), skin)
+	_mesh(chest, _box(Vector3(0.024, 0.045, 0.03)), skin, Vector3(0, 1.695, -0.1), Vector3(-0.3, 0, 0))
+
+
+## Protagonista: twarz w cieniu, świecące oczy, kołnierz pod nos, fedora, klapy, guziki i klamra.
+static func _build_noir_details(chest: Node3D, coat_mat: StandardMaterial3D) -> void:
+	_build_head(chest, mat(Color(0.015, 0.015, 0.02), 0.9))
+	# oczy: samo światło, bez cienia; mocna emisja, żeby przebiły się przez paletę i piksele
+	var eye_mat := mat(Color(0.9, 0.95, 1.0))
+	eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	eye_mat.emission_enabled = true
+	eye_mat.emission = Color(0.85, 0.92, 1.0)
+	eye_mat.emission_energy_multiplier = 3.0
+	for side in [-1.0, 1.0]:
+		var eye := _mesh(chest, _box(Vector3(0.034, 0.015, 0.02)), eye_mat,
+			Vector3(0.037 * side, 1.742, -0.09), Vector3(0, -0.3 * side, -0.16 * side))
+		eye.name = "EyeL" if side < 0.0 else "EyeR"
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# postawiony kołnierz: rozszerza się ku górze i zasłania dół twarzy, z przodu rozcięty
+	var open_mat := coat_mat.duplicate() as StandardMaterial3D
+	open_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var collar := MeshInstance3D.new()
+	collar.name = "Collar"
+	collar.mesh = _panel(32.0, 328.0, Vector2(0.128, 0.135), Vector2(0.1, 0.095), 0.21, 10)
+	collar.material_override = open_mat
+	collar.position = Vector3(0, 1.705, 0.008)
+	chest.add_child(collar)
+
+	# klapy w szpic, dwurzędowe guziki i klamra paska
+	var lapel := mat(coat_mat.albedo_color.lightened(0.07), 0.3)
+	var metal := mat(Color(0.3, 0.3, 0.34), 0.35, 0.6)
+	for side in [-1.0, 1.0]:
+		_mesh(chest, _box(Vector3(0.078, 0.27, 0.012)), lapel, Vector3(0.06 * side, 1.335, -0.146), Vector3(0.1, 0, -0.27 * side))
+		for y in [1.1, 1.18]:
+			_mesh(chest, _cyl(0.013, 0.013, 0.01, 6), metal, Vector3(0.055 * side, y, -0.133), Vector3(PI / 2.0, 0, 0))
+	_mesh(chest, _box(Vector3(0.055, 0.042, 0.014)), metal, Vector3(0, 1.025, -0.139))
+
+	# fedora: rondo opuszczone z przodu, zwężająca się główka z wgnieceniem i wstążka
+	var fedora := Node3D.new()
+	fedora.name = "Fedora"
+	fedora.position = Vector3(0, 1.812, 0.006)
+	fedora.rotation.x = -0.1
+	chest.add_child(fedora)
+	var felt := mat(Color(0.035, 0.035, 0.045), 0.45)
+	_mesh(fedora, _loft("fedora_brim", [[-0.008, 0.19, 0.205], [0.0, 0.222, 0.242], [0.009, 0.19, 0.205]], 14), felt)
+	# główka wyższa z tyłu niż z przodu i ściśnięta ku przodowi, jak po chwycie palcami
+	_mesh(fedora, _loft("fedora_crown", [[0.0, 0.1, 0.114], [0.06, 0.094, 0.11], [0.12, 0.084, 0.102, 0.006],
+		[0.142, 0.07, 0.09, 0.012], [0.146, 0.04, 0.06, 0.016]], 12, 2.4), felt, Vector3.ZERO, Vector3(0.1, 0, 0))
+	_mesh(fedora, _loft("fedora_band", [[0.006, 0.103, 0.117], [0.036, 0.1, 0.115]], 12, 2.2), mat(Color(0.12, 0.03, 0.03), 0.6))
+	_mesh(fedora, _box(Vector3(0.03, 0.02, 0.12)), mat(Color(0.012, 0.012, 0.016), 0.6), Vector3(0, 0.133, 0.0), Vector3(0.1, 0, 0))
 
 
 static func set_umbrella_color(figure: Node3D, color: Color) -> void:
@@ -320,7 +501,7 @@ static func _build_umbrella(umb: Node3D, color: Color) -> void:
 
 ## Wkłada broń do lewej dłoni (poprzednią usuwa).
 static func set_weapon(figure: Node3D, kind: int) -> void:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Weapon") as Node3D
+	var holder := figure.get_node("Body/Chest/ArmL/End/Elbow/Hand/Weapon") as Node3D
 	for c in holder.get_children():
 		c.queue_free()
 	var w := Node3D.new()
@@ -442,20 +623,27 @@ static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 		return phase
 	var arm_amp := lerpf(lerpf(0.2, 0.45, walk_t), 0.85, run_t) * on
 	var arm_bias := 0.25 * run_t * on
+	# łokieć zawsze lekko ugięty; mocniej, gdy ręka idzie do przodu, i w biegu
+	var bend := ELBOW_REST + (0.12 * walk_t + 0.95 * run_t) * on
 	var arm_l := chest.get_node("ArmL") as Node3D
+	var elbow_l := arm_l.get_node("End/Elbow") as Node3D
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, -s * arm_amp * 0.8 + arm_bias, k)
-	arm_l.rotation.z = lerpf(arm_l.rotation.z, -0.22, k)
+	arm_l.rotation.z = lerpf(arm_l.rotation.z, -0.16, k)
+	elbow_l.rotation.x = lerpf(elbow_l.rotation.x, bend + maxf(-s, 0.0) * arm_amp * 0.6, k)
 	var arm_r := chest.get_node("ArmR") as Node3D
+	var elbow_r := arm_r.get_node("End/Elbow") as Node3D
 	var umb := body.get_node_or_null("Umbrella") as Node3D
 	if umb:
 		umb.rotation.z = lerpf(umb.rotation.z, sin(phase * 0.5) * 0.04 * walk_t, 6.0 * delta)
 		umb.rotation.x = lerpf(umb.rotation.x, 0.12 * run_t * on, 6.0 * delta)
-		arm_r.rotation.x = lerpf(arm_r.rotation.x, UMBRELLA_ARM + s * 0.04 * walk_t, k)
+		arm_r.rotation.x = lerpf(arm_r.rotation.x, UMB_UPPER + s * 0.03 * walk_t, k)
+		elbow_r.rotation.x = lerpf(elbow_r.rotation.x, UMB_ELBOW, k)
 		# barki się skręcają, a parasol ma zostać nad głową: ręka kompensuje skręt
 		arm_r.rotation.y = lerpf(arm_r.rotation.y, -chest.rotation.y, k)
 	else:
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, s * arm_amp + arm_bias, k)
-		arm_r.rotation.z = lerpf(arm_r.rotation.z, 0.08, k)
+		arm_r.rotation.z = lerpf(arm_r.rotation.z, 0.16, k)
+		elbow_r.rotation.x = lerpf(elbow_r.rotation.x, bend + maxf(s, 0.0) * arm_amp * 0.6, k)
 	return phase
 
 
