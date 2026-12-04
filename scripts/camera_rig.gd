@@ -92,12 +92,11 @@ func _update_zoom_target(delta: float) -> void:
 		return
 	var closest := 0.0  # waga najbliższego walczącego (0..1)
 	var total := 0.0    # suma wag, czyli "ilu ich walczy"
-	for e in get_tree().get_nodes_in_group("enemies"):
-		# 0 = błąka się, 6 = martwy (enemy.gd State); reszta to pościg i atak
-		var st: int = e.get("state")
-		if st == 0 or st == 6:
+	for e: Enemy in get_tree().get_nodes_in_group("enemies"):
+		# liczą się tylko Cienie w pościgu i ataku
+		if e.state == Enemy.State.WANDER or e.state == Enemy.State.DEAD:
 			continue
-		var d: float = (e as Node3D).global_position.distance_to(target.global_position)
+		var d: float = e.global_position.distance_to(target.global_position)
 		var w := 1.0 - smoothstep(FIGHT_IN, FIGHT_OUT, d)
 		closest = maxf(closest, w)
 		total += w

@@ -3,6 +3,7 @@
 ## Wałęsa się wokół gracza; gdy go zobaczy, goni (szybciej niż marsz, wolniej niż bieg).
 ## Atak: zamach z ugiętym łokciem i rozbłyskiem oczu, potem błyskawiczne cięcie szponami
 ## z czerwonym śladem (na zmianę lewą i prawą ręką). Trafienie przerywa zamach.
+class_name Enemy
 extends CharacterBody3D
 
 signal died(enemy: Node)
@@ -39,10 +40,11 @@ const POSE_WINDUP := [Vector3(2.55, -0.65, 0.75), 1.5]
 const POSE_SLASH := [Vector3(0.95, 1.05, -0.25), 0.08]
 const POSE_STAGGER := [Vector3(-0.35, 0.0, 0.35), 0.4]
 
-var target: Node3D  # gracz
+var target: Player
 var hp := MAX_HP
 var state := State.WANDER
 var visual: Node3D
+var _rig: Figure.Rig
 var agent: NavigationAgent3D
 
 var _t := 0.0
@@ -54,7 +56,7 @@ var _struck := false
 var _side := 1.0  # ręka bieżącego ataku: 1 = prawa, -1 = lewa
 var _clock := 0.0
 var _hover_t := 0.0
-var _trail: Array = []
+var _trail: Array[Dictionary] = []  # {base, tip, born}
 var _trail_mesh: ImmediateMesh
 var _body_mat: ShaderMaterial
 var _aura: Array[GPUParticles3D] = []
@@ -66,8 +68,8 @@ var _meshes: Array[MeshInstance3D] = []
 
 func _ready() -> void:
 	add_to_group("enemies")
-	collision_layer = 8
-	collision_mask = 1 | 8
+	collision_layer = Layers.ENEMY
+	collision_mask = Layers.WORLD | Layers.ENEMY
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
@@ -76,16 +78,19 @@ func _ready() -> void:
 	shape.position.y = 0.92
 	add_child(shape)
 
-	visual = Figure.build(Color(0.05, 0.04, 0.055), null, false, true)
+	visual = Figure.build(Color(0.05, 0.04, 0.055), null, Figure.Look.HOODED)
 	visual.scale = Vector3.ONE * randf_range(1.02, 1.1)
 	add_child(visual)
 	_side = 1.0 if randf() < 0.5 else -1.0
 	visual.set_meta("custom_arms", true)
 	# bez nóg: unosi się, a dół płaszcza rozmywa się w dymie
-	for leg in ["LegL", "LegR"]:
-		(visual.get_node("Body/Pelvis/" + leg) as Node3D).visible = false
-	for arm in ["ArmL", "ArmR"]:
-		_build_claw_arm(visual.get_node("Body/Chest/" + arm) as Node3D)
+	_rig = Figure.rig(visual)
+	_rig.leg_l.visible = false
+	_rig.leg_r.visible = false
+	_build_claw_arm(_rig.arm_l)
+	_build_claw_arm(_rig.arm_r)
+	# ręce są wymienione na szpony, więc uchwyty do łokci i dłoni trzeba pobrać od nowa
+	_rig = Figure.refresh_rig(visual)
 	_body_mat = ShaderMaterial.new()
 	_body_mat.shader = BODY_SHADER
 	for n in visual.find_children("*", "MeshInstance3D", true, false):
@@ -100,7 +105,7 @@ func _ready() -> void:
 	# czysta czerwień i umiarkowana jasność, żeby po palecie nie zrobiła się pomarańczowa
 	_eye_mat.emission = Color(1.0, 0.04, 0.04)
 	_eye_mat.emission_energy_multiplier = 2.2
-	var chest := visual.get_node("Body/Chest") as Node3D
+	var chest := _rig.chest
 	for x in [-0.055, 0.055]:
 		var eye := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -157,7 +162,7 @@ func _die() -> void:
 	state = State.DEAD
 	_t = 0.0
 	collision_layer = 0
-	collision_mask = 1
+	collision_mask = Layers.WORLD
 	for p in _aura:
 		p.emitting = false
 	# rozwianie: czarny dym z kilkoma czerwonymi iskrami
@@ -221,7 +226,7 @@ func _physics_process(delta: float) -> void:
 
 	var to_player := Vector3.ZERO
 	var dist := 999.0
-	var player_ok: bool = target != null and target.get("alive") != false
+	var player_ok: bool = target != null and target.alive
 	if player_ok:
 		to_player = target.global_position - global_position
 		to_player.y = 0.0
@@ -277,7 +282,7 @@ func _physics_process(delta: float) -> void:
 			if not _struck and player_ok and _t < STRIKE_TIME * 0.6:
 				_struck = true
 				if dist < STRIKE_REACH and _forward().dot(to_player.normalized()) > 0.45:
-					target.call("take_damage", DAMAGE, to_player.normalized())
+					target.take_damage(DAMAGE, to_player.normalized())
 			if _t <= 0.0:
 				state = State.RECOVER
 				_t = RECOVER_TIME
@@ -330,15 +335,16 @@ func _face(dir: Vector3, delta: float, rate: float) -> void:
 ## Pozy rąk nakładane na animację „chodu” (unoszenia): gotowość ze szponami do przodu,
 ## zamach, cięcie (z próbkowaniem śladu kilka razy na klatkę), odrzut przy trafieniu.
 func _pose(delta: float) -> void:
-	var body := visual.get_node("Body") as Node3D
-	var chest := body.get_node("Chest") as Node3D
+	var body := _rig.body
+	var chest := _rig.chest
 	var eye := 1.0
 	var k := 1.0 - exp(-14.0 * delta)
 	# unoszenie się i lekkie kołysanie zamiast kroków
 	_hover_t += delta
 	body.position.y = HOVER + sin(_hover_t * 2.3) * 0.04
-	var active := "ArmR" if _side > 0.0 else "ArmL"
-	var idle := "ArmL" if _side > 0.0 else "ArmR"
+	# true = prawa ręka
+	var active := _side > 0.0
+	var idle := not active
 
 	match state:
 		State.WINDUP:
@@ -370,14 +376,14 @@ func _pose(delta: float) -> void:
 			_blend_arm(idle, POSE_READY, k)
 			chest.rotation.y = lerpf(chest.rotation.y, 0.0, 1.0 - exp(-5.0 * delta))
 		State.STAGGER:
-			_blend_arm("ArmL", POSE_STAGGER, k)
-			_blend_arm("ArmR", POSE_STAGGER, k)
+			_blend_arm(false, POSE_STAGGER, k)
+			_blend_arm(true, POSE_STAGGER, k)
 			body.rotation.x = lerpf(body.rotation.x, 0.3, k)
 		_:
 			# w ruchu: szpony wysunięte przed siebie, lekko drgają
 			var tw := sin(_clock * 9.0) * 0.06
-			_blend_arm("ArmL", [POSE_READY[0] + Vector3(tw, 0, 0), POSE_READY[1]], k)
-			_blend_arm("ArmR", [POSE_READY[0] - Vector3(tw, 0, 0), POSE_READY[1]], k)
+			_blend_arm(false, [POSE_READY[0] + Vector3(tw, 0, 0), POSE_READY[1]], k)
+			_blend_arm(true, [POSE_READY[0] - Vector3(tw, 0, 0), POSE_READY[1]], k)
 	_eye_mat.emission_energy_multiplier = 2.2 * minf(eye, 2.0)
 	_glow.light_energy = 0.9 * eye
 	_body_mat.set_shader_parameter("boost", (eye - 1.0) * 1.2)
@@ -388,22 +394,21 @@ func _lerp_pose(a: Array, b: Array, f: float) -> Array:
 
 
 ## Ustawia pozę ręki (prawej wprost, lewej w lustrze).
-func _set_arm(arm_name: String, pose: Array) -> void:
-	var arm := visual.get_node("Body/Chest/" + arm_name) as Node3D
+func _set_arm(right: bool, pose: Array) -> void:
 	var r: Vector3 = pose[0]
-	if arm_name == "ArmL":
+	if not right:
 		r = Vector3(r.x, -r.y, -r.z)
-	arm.rotation = r
-	(arm.get_node("End/Elbow") as Node3D).rotation.x = pose[1]
+	_rig.arm(right).rotation = r
+	_rig.elbow(right).rotation.x = pose[1]
 
 
-func _blend_arm(arm_name: String, pose: Array, k: float) -> void:
-	var arm := visual.get_node("Body/Chest/" + arm_name) as Node3D
+func _blend_arm(right: bool, pose: Array, k: float) -> void:
+	var arm := _rig.arm(right)
 	var r: Vector3 = pose[0]
-	if arm_name == "ArmL":
+	if not right:
 		r = Vector3(r.x, -r.y, -r.z)
 	arm.rotation = arm.rotation.lerp(r, k)
-	var elbow := arm.get_node("End/Elbow") as Node3D
+	var elbow := _rig.elbow(right)
 	elbow.rotation.x = lerpf(elbow.rotation.x, pose[1], k)
 
 
@@ -524,24 +529,24 @@ func _build_trail() -> void:
 	add_child(mi)
 
 
-func _push_trail(arm_name: String, time: float) -> void:
-	var hand := visual.get_node("Body/Chest/" + arm_name + "/End/Elbow/Hand") as Node3D
+func _push_trail(right: bool, time: float) -> void:
+	var hand := _rig.hand(right)
 	var xf := hand.global_transform
 	# ślad sięga trochę dalej niż szpony, jak podmuch cięcia
-	_trail.append([xf * Vector3(0, -0.05, 0), xf * Vector3(0, -CLAW_LEN - 0.35, 0), time])
+	_trail.append({"base": xf * Vector3(0, -0.05, 0), "tip": xf * Vector3(0, -CLAW_LEN - 0.35, 0), "born": time})
 
 
 func _draw_trail() -> void:
-	while _trail.size() > 0 and _clock - float(_trail[0][2]) > TRAIL_LIFE:
+	while _trail.size() > 0 and _clock - float(_trail[0].born) > TRAIL_LIFE:
 		_trail.pop_front()
 	_trail_mesh.clear_surfaces()
 	if _trail.size() < 2:
 		return
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for s in _trail:
-		var life := 1.0 - clampf((_clock - float(s[2])) / TRAIL_LIFE, 0.0, 1.0)
-		var tip: Vector3 = s[1]
-		var base: Vector3 = tip.lerp(s[0], life)
+		var life := 1.0 - clampf((_clock - float(s.born)) / TRAIL_LIFE, 0.0, 1.0)
+		var tip: Vector3 = s.tip
+		var base: Vector3 = tip.lerp(s.base, life)
 		_trail_mesh.surface_set_color(Color(0.9, 0.02, 0.03, life * life * 0.2))
 		_trail_mesh.surface_add_vertex(base)
 		_trail_mesh.surface_set_color(Color(1.0, 0.04, 0.04, life * life * 0.9))

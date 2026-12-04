@@ -114,10 +114,7 @@ func update(delta: float) -> void:
 
 
 func _weapon() -> Node3D:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Elbow/Hand/Weapon") as Node3D
-	if holder.get_child_count() == 0:
-		return null
-	return holder.get_child(holder.get_child_count() - 1) as Node3D
+	return rig.weapon()
 
 
 ## Trójkąt: środkowa śrucina prosto, po trzy na boki coraz szerzej.
@@ -171,8 +168,8 @@ func _make_blast(rng: RandomNumberGenerator) -> AudioStreamWAV:
 		var thump := sin(phase) * exp(-t * 11.0) * 1.3
 		var x := crack + punch + body + thump
 		dry[i] = tanh(x * 1.5)
-	var data := PackedByteArray()
-	data.resize(n * 2)
+	var out := PackedFloat32Array()
+	out.resize(n)
 	var d1 := int(rate * rng.randf_range(0.11, 0.14))
 	var d2 := int(rate * rng.randf_range(0.24, 0.29))
 	var d3 := int(rate * rng.randf_range(0.42, 0.5))
@@ -186,9 +183,8 @@ func _make_blast(rng: RandomNumberGenerator) -> AudioStreamWAV:
 		if i >= d3:
 			e += dry[i - d3] * 0.09
 		echo_lp += (e - echo_lp) * 0.15
-		var s := clampf((dry[i] + echo_lp) * 0.72, -1.0, 1.0)
-		data.encode_s16(i * 2, int(s * 32767.0))
-	return _wav(data, rate)
+		out[i] = (dry[i] + echo_lp) * 0.72
+	return Synth.to_wav(out, rate)
 
 
 ## Dźwignia Winchestera 1887 („czk-CZAK”): krótki klik odryglowania, szorstki obrót
@@ -215,12 +211,11 @@ func _make_lever(rng: RandomNumberGenerator) -> AudioStreamWAV:
 	for v in buf:
 		peak = maxf(peak, absf(v))
 	var k := tanh(1.4)
-	var data := PackedByteArray()
-	data.resize(n * 2)
+	var out := PackedFloat32Array()
+	out.resize(n)
 	for i in n:
-		var v := tanh(buf[i] / peak * 1.4) / k * 0.9
-		data.encode_s16(i * 2, int(v * 32767.0))
-	return _wav(data, rate)
+		out[i] = tanh(buf[i] / peak * 1.4) / k * 0.9
+	return Synth.to_wav(out, rate)
 
 
 ## Świst powietrza: ciemny szum z narastaniem i opadaniem w trakcie obrotu.
@@ -319,11 +314,3 @@ func _clack(buf: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, t0: 
 		var t := float(k) / rate
 		tail += ((rng.randf() * 2.0 - 1.0) - tail) * 0.18
 		buf[i] += tail * exp(-t * 28.0) * 0.35 * amp
-
-
-func _wav(data: PackedByteArray, rate: int) -> AudioStreamWAV:
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	return wav

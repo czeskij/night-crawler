@@ -1,0 +1,19 @@
+name: Test dymny
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pobierz Godota 4.3
+        run: |
+          curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.3-stable_linux.x86_64 "$RUNNER_TEMP/godot"
+      - name: Uruchom grę bez okna
+        run: tools/smoke.sh "$RUNNER_TEMP/godot"

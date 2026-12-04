@@ -25,10 +25,30 @@ const ELBOW_REST := 0.18
 ## a kij szedł prawie pionowo do dłoni i mijał rondo kapelusza
 const CANOPY_POS := Vector3(0.15, 2.12, -0.12)
 
+## typowane uchwyty do części sylwetki (osobny plik: klasa wewnętrzna w skrypcie
+## ze zmiennymi statycznymi nie zwalnia się przy wyjściu z gry)
+const Rig = preload("res://scripts/figure_rig.gd")
+
 enum Weapon { NONE, SWORD, PISTOL, SHOTGUN }
+## wygląd głowy i stroju: zwykła twarz, kapelusz, kaptur (Cień) albo protagonista z plakatu
+enum Look { PLAIN, HAT, HOODED, NOIR }
 const WEAPON_NAMES := ["brak", "miecz", "pistolet", "strzelba"]
 
 static var _mesh_cache := {}
+
+
+## Uchwyty do części sylwetki zbudowanej przez `build` (tworzone raz i zapamiętywane).
+static func rig(figure: Node3D) -> Rig:
+	if figure.has_meta("rig"):
+		return figure.get_meta("rig")
+	return refresh_rig(figure)
+
+
+## Po przebudowie części sylwetki (np. Cień wymienia ręce na szpony) uchwyty trzeba pobrać od nowa.
+static func refresh_rig(figure: Node3D) -> Rig:
+	var r := Rig.new(figure)
+	figure.set_meta("rig", r)
+	return r
 
 
 static func mat(color: Color, rough := 0.5, metal := 0.0) -> StandardMaterial3D:
@@ -200,9 +220,12 @@ static func _dir(angle: float) -> Vector3:
 	return Vector3(0, -cos(angle), -sin(angle))
 
 
-## `noir`: wygląd protagonisty z plakatu: fedora, postawiony kołnierz, długi płaszcz z klapami
+## `Look.NOIR` to protagonista z plakatu: fedora, postawiony kołnierz, długi płaszcz z klapami
 ## i paskiem oraz twarz w cieniu, z której świecą tylko oczy.
-static func build(coat: Color, umbrella_color = null, hat := false, hooded := false, noir := false) -> Node3D:
+static func build(coat: Color, umbrella_color = null, look: Look = Look.PLAIN) -> Node3D:
+	var noir := look == Look.NOIR
+	var hooded := look == Look.HOODED
+	var hat := look == Look.HAT
 	var root := Node3D.new()
 
 	var body := Node3D.new()
@@ -501,7 +524,7 @@ static func _build_umbrella(umb: Node3D, color: Color) -> void:
 
 ## Wkłada broń do lewej dłoni (poprzednią usuwa).
 static func set_weapon(figure: Node3D, kind: int) -> void:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Elbow/Hand/Weapon") as Node3D
+	var holder := rig(figure).weapon_holder
 	for c in holder.get_children():
 		c.queue_free()
 	var w := Node3D.new()
@@ -559,9 +582,10 @@ static func set_weapon(figure: Node3D, kind: int) -> void:
 ## więc przy biegu kroki są i dłuższe, i częstsze. Stopa dotyka ziemi przy fazie PI/2 + k*PI.
 static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 		walk_speed := 3.0, run_speed := 6.6) -> float:
-	var body := figure.get_node("Body") as Node3D
-	var pelvis := body.get_node("Pelvis") as Node3D
-	var chest := body.get_node("Chest") as Node3D
+	var r := rig(figure)
+	var body := r.body
+	var pelvis := r.pelvis
+	var chest := r.chest
 	var moving := speed > 0.2
 	var walk_t := clampf(speed / walk_speed, 0.0, 1.0)
 	var run_t := clampf((speed - walk_speed) / (run_speed - walk_speed), 0.0, 1.0)
@@ -578,7 +602,7 @@ static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 	var thighs := [0.0, 0.0]
 	for i in 2:
 		var ph := phase + PI * i
-		var leg := pelvis.get_node("LegL" if i == 0 else "LegR") as Node3D
+		var leg := r.leg_l if i == 0 else r.leg_r
 		var shin := leg.get_node("End/Shin") as Node3D
 		var foot := shin.get_node("End/Foot") as Node3D
 		var thigh := sin(ph) * thigh_amp
@@ -625,14 +649,14 @@ static func animate(figure: Node3D, phase: float, speed: float, delta: float,
 	var arm_bias := 0.25 * run_t * on
 	# łokieć zawsze lekko ugięty; mocniej, gdy ręka idzie do przodu, i w biegu
 	var bend := ELBOW_REST + (0.12 * walk_t + 0.95 * run_t) * on
-	var arm_l := chest.get_node("ArmL") as Node3D
-	var elbow_l := arm_l.get_node("End/Elbow") as Node3D
+	var arm_l := r.arm_l
+	var elbow_l := r.elbow_l
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, -s * arm_amp * 0.8 + arm_bias, k)
 	arm_l.rotation.z = lerpf(arm_l.rotation.z, -0.16, k)
 	elbow_l.rotation.x = lerpf(elbow_l.rotation.x, bend + maxf(-s, 0.0) * arm_amp * 0.6, k)
-	var arm_r := chest.get_node("ArmR") as Node3D
-	var elbow_r := arm_r.get_node("End/Elbow") as Node3D
-	var umb := body.get_node_or_null("Umbrella") as Node3D
+	var arm_r := r.arm_r
+	var elbow_r := r.elbow_r
+	var umb := r.umbrella
 	if umb:
 		umb.rotation.z = lerpf(umb.rotation.z, sin(phase * 0.5) * 0.04 * walk_t, 6.0 * delta)
 		umb.rotation.x = lerpf(umb.rotation.x, 0.12 * run_t * on, 6.0 * delta)

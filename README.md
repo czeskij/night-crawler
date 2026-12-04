@@ -99,6 +99,21 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 - `NEON_TEXTS` i `NEON_COLORS` to napisy i kolory neonów.
 - `PITCH` w `scripts/camera_rig.gd` to kąt kamery.
 
+## Struktura kodu i testy
+
+- **Bronie** dziedziczą po `WeaponCombat` (`scripts/weapon_combat.gd`). Gracz, HUD i `main.gd` znają tylko
+  ten interfejs, więc nowa broń to nowa podklasa i jeden wpis w `Player.weapons`.
+- **Części sylwetki** (ręce, łokcie, uchwyt broni) są dostępne przez `Figure.rig(postać)`
+  (`scripts/figure_rig.gd`) zamiast przez ścieżki węzłów wpisywane ręcznie.
+- **Klasy globalne** (`Player`, `Enemy`, `WeaponCombat`, `Layers`, `Synth`) są zadeklarowane przez
+  `class_name`. Godot rejestruje je przy otwarciu projektu w edytorze; przy uruchamianiu z wiersza poleceń
+  po świeżym klonie albo dodaniu nowej klasy trzeba raz wykonać `godot --headless --path . --import`.
+- **Flagi testowe** (zrzuty ekranu, sztuczne kliknięcia, przeciwnicy przy graczu) są opisane na górze
+  `scripts/debug_harness.gd`.
+- **Test dymny:** `tools/smoke.sh [ścieżka do Godota]` uruchamia grę bez okna z walką każdą bronią
+  i kończy się błędem, jeśli jakiś skrypt się nie wczyta albo rzuci błąd. Ten sam test działa
+  w GitHub Actions (`.github/workflows/smoke.yml`) przy każdym PR.
+
 ## Pomysły na kolejne kroki
 
 - Prawdziwe modele postaci z animacjami (np. Mixamo) zamiast proceduralnych sylwetek.
