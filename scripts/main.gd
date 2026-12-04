@@ -175,8 +175,7 @@ func _setup_menu() -> void:
 ## Menu główne: gracza i Cieni nie ma, kamera leci powoli nad miastem.
 ## `score` to wynik zakończonej rozgrywki (-1 = nie pokazuj).
 func _enter_menu(score := -1) -> void:
-	get_tree().paused = false
-	Engine.time_scale = 1.0
+	_unfreeze()
 	state = State.MENU
 	director.active = false
 	director.reset()
@@ -195,8 +194,7 @@ func _enter_menu(score := -1) -> void:
 
 ## Nowa rozgrywka: jedno życie, licznik pokonanych Cieni od zera.
 func _start_game() -> void:
-	get_tree().paused = false
-	Engine.time_scale = 1.0
+	_unfreeze()
 	state = State.PLAYING
 	menu.close()
 	director.reset()
@@ -228,10 +226,16 @@ func _pause() -> void:
 	menu.open(Menu.Screen.PAUSE)
 
 
-func _resume() -> void:
+## Cofa wszystko, co zatrzymała pauza. Każde wyjście z pauzy (wznowienie, powrót do menu,
+## nowa gra) musi przez to przejść, inaczej deszcz zostaje zamrożony.
+func _unfreeze() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	_set_particles_frozen(false)
+
+
+func _resume() -> void:
+	_unfreeze()
 	state = State.PLAYING
 	menu.close()
 
