@@ -3,9 +3,10 @@
 ## Wałęsa się wokół gracza; gdy go zobaczy, goni (szybciej niż marsz, wolniej niż bieg).
 ## Atak: zamach z ugiętym łokciem i rozbłyskiem oczu, potem błyskawiczne cięcie szponami
 ## z czerwonym śladem (na zmianę lewą i prawą ręką). Trafienie przerywa zamach.
-class_name Enemy
 extends CharacterBody3D
 
+const Player = preload("res://scripts/player.gd")
+const Layers = preload("res://scripts/layers.gd")
 signal died(enemy: Node)
 
 const Figure = preload("res://scripts/figure.gd")

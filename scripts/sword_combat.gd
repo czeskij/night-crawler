@@ -4,7 +4,10 @@
 ## - umiejętność „Wir” na Spację: obrót 360° z mieczem, z czasem odnowienia.
 ## Ruchy są kluczowane ręcznie: krótki zamach, bardzo szybkie cięcie (ostre wygładzenie),
 ## chwila zawieszenia. Ostrze zostawia biały ślad, każde cięcie ma proceduralny świst.
-extends WeaponCombat
+extends "res://scripts/weapon_combat.gd"
+
+const Enemy = preload("res://scripts/enemy.gd")
+const Synth = preload("res://scripts/synth.gd")
 
 const TRAIL_LIFE := 0.15
 ## ile po skończeniu ciosu można jeszcze kliknąć, żeby kontynuować combo

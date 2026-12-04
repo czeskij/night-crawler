@@ -2,9 +2,10 @@
 ## Postać jak z plakatu: czarny płaszcz z postawionym kołnierzem, fedora, twarz w cieniu
 ## ze świecącymi oczami, parasol nad głową; w lewej ręce broń.
 ## Kolor parasola (jedyna personalizacja) i wybrana broń zapisują się w user://settings.cfg.
-class_name Player
 extends CharacterBody3D
 
+const WeaponCombat = preload("res://scripts/weapon_combat.gd")
+const Layers = preload("res://scripts/layers.gd")
 const Figure = preload("res://scripts/figure.gd")
 const Footsteps = preload("res://scripts/footsteps.gd")
 const SwordCombat = preload("res://scripts/sword_combat.gd")

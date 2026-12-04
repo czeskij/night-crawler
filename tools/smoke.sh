@@ -6,7 +6,7 @@ set -u
 GODOT="${1:-godot}"
 cd "$(dirname "$0")/.."
 
-# rejestruje klasy z class_name (potrzebne po świeżym klonie albo dodaniu nowej klasy)
+# po świeżym klonie importuje zasoby (np. fonty), których gra potrzebuje przy starcie
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 
 status=0

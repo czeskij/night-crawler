@@ -3,6 +3,9 @@
 ## zabłądzili daleko, i liczy pokonanych.
 extends Node3D
 
+const Player = preload("res://scripts/player.gd")
+const Enemy = preload("res://scripts/enemy.gd")
+
 signal killed_changed(count: int)
 
 

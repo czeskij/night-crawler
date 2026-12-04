@@ -67,6 +67,9 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   pikselowa ikona wybranej broni; odnowienie to wskazówka cofająca się do godziny 12. Obok listwa życia
   z podziałką i cienka listwa staminy (szarzeje po wyczerpaniu).
   Mały biały celownik: z mieczem stoi przed graczem w stronę kursora, z bronią palną zastępuje kursor myszy.
+- **Font** (`fonts/Ithaca.ttf`, autor GGBotNet, licencja SIL OFL w `fonts/Ithaca-LICENSE.txt`): pikselowy,
+  narysowany pod 16 px, więc jest ostry tylko w tym rozmiarze i jego wielokrotnościach. Wygładzanie
+  jest wyłączone w ustawieniach importu. Używają go napisy HUD-u i pomoc; neony w mieście mają font domyślny.
 - **Przeciwnicy** (`scripts/enemy.gd`, `scripts/enemy_director.gd`): „Cienie”, czarne jak smoła
   sylwetki bez nóg, z żarzącym się konturem (`shaders/shadow_body.gdshader`), unoszące się w dymie,
   ze świecącymi oczami, czerwoną poświatą i szponami; cięcie szponami zostawia czerwony ślad. Wałęsają się, a gdy zobaczą gracza, gonią go
@@ -105,9 +108,9 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
   ten interfejs, więc nowa broń to nowa podklasa i jeden wpis w `Player.weapons`.
 - **Części sylwetki** (ręce, łokcie, uchwyt broni) są dostępne przez `Figure.rig(postać)`
   (`scripts/figure_rig.gd`) zamiast przez ścieżki węzłów wpisywane ręcznie.
-- **Klasy globalne** (`Player`, `Enemy`, `WeaponCombat`, `Layers`, `Synth`) są zadeklarowane przez
-  `class_name`. Godot rejestruje je przy otwarciu projektu w edytorze; przy uruchamianiu z wiersza poleceń
-  po świeżym klonie albo dodaniu nowej klasy trzeba raz wykonać `godot --headless --path . --import`.
+- **Typy między skryptami** idą przez stałe `preload` na górze pliku (np. `const Enemy = preload(...)`),
+  tak jak reszta projektu. Celowo nie ma `class_name`: otwarty edytor nie zawsze zauważa, że istniejący
+  skrypt dostał nazwę klasy po zmianie gałęzi, i projekt przestaje się wtedy uruchamiać.
 - **Flagi testowe** (zrzuty ekranu, sztuczne kliknięcia, przeciwnicy przy graczu) są opisane na górze
   `scripts/debug_harness.gd`.
 - **Test dymny:** `tools/smoke.sh [ścieżka do Godota]` uruchamia grę bez okna z walką każdą bronią

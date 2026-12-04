@@ -10,6 +10,9 @@
 ##   --clean --no-enemies --stats    bez HUD-u, bez Cieni, statystyki co 5 s
 extends Node
 
+const Player = preload("res://scripts/player.gd")
+const Enemy = preload("res://scripts/enemy.gd")
+
 var shot_path := ""
 var shot_frames := 0
 var seq := 0
