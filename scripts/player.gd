@@ -29,9 +29,12 @@ signal health_changed(hp: float, max_hp: float, damaged: bool)
 signal stamina_changed(stamina: float, max_stamina: float, exhausted: bool)
 signal died
 signal respawned
+## animacja upadku dobiegła końca (rozgrywka wraca wtedy do menu)
+signal death_finished
 
 const MAX_HP := 100.0
-const RESPAWN_TIME := 2.5
+## ile trwa upadek po śmierci, zanim rozgrywka się skończy
+const DEATH_TIME := 2.5
 const MAX_STAMINA := 100.0
 ## bieg zużywa staminę (pełny pasek starcza na 4 s), odpoczynek ją odnawia po krótkiej zwłoce
 const STAMINA_DRAIN := 25.0
@@ -52,6 +55,8 @@ var footsteps: Node
 ## bronie gracza: rodzaj (Figure.Weapon) -> WeaponCombat; wszystkie żyją cały czas,
 ## bo efekty (smugi, łuski, opadanie ręki) trwają jeszcze po zmianie broni
 var weapons := {}
+## false w trybie testowym, żeby sztuczne kliknięcia nie nadpisywały ustawień gracza
+var save_enabled := true
 ## kamera z widoku pikselowego (żyje w SubViewporcie, więc nie ma jej w get_viewport())
 var camera: Camera3D
 var rim: OmniLight3D
@@ -65,6 +70,7 @@ var alive := true
 var spawn_point := Vector3.ZERO
 var _invuln := 0.0
 var _dead_t := 0.0
+var _death_reported := false
 var _knock := Vector3.ZERO
 var _has_target := false
 var _phase := 0.0
@@ -220,8 +226,22 @@ func _die() -> void:
 	died.emit()
 
 
-func _respawn() -> void:
+## Włącza albo wyłącza postać w świecie (w menu głównym gracza nie ma na ulicy).
+func set_active(on: bool) -> void:
+	visible = on
+	rim.visible = on
+	process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	# samochody ustępują pieszym z grupy "walkers"
+	if on:
+		add_to_group("walkers")
+	else:
+		remove_from_group("walkers")
+
+
+## Stawia postać na starcie z pełnym życiem i staminą (początek rozgrywki).
+func respawn() -> void:
 	alive = true
+	_death_reported = false
 	hp = MAX_HP
 	stamina = MAX_STAMINA
 	exhausted = false
@@ -248,8 +268,9 @@ func _dead_process(delta: float) -> void:
 	_knock *= exp(-6.0 * delta)
 	velocity = Vector3(_knock.x, -0.5, _knock.z)
 	move_and_slide()
-	if _dead_t > RESPAWN_TIME:
-		_respawn()
+	if _dead_t > DEATH_TIME and not _death_reported:
+		_death_reported = true
+		death_finished.emit()
 
 
 func _load_settings() -> void:
@@ -261,6 +282,8 @@ func _load_settings() -> void:
 
 
 func _save_settings() -> void:
+	if not save_enabled:
+		return
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("avatar", "umbrella", umbrella_index)

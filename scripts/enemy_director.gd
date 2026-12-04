@@ -20,10 +20,23 @@ const DESPAWN_DIST := 55.0
 
 var player: Player
 var killed := 0
+## false = nie dosyła nowych Cieni (menu główne)
+var active := true
 var _timer := 1.0
 
 
+## Początek nowej rozgrywki: usuwa wszystkich Cieni i zeruje licznik.
+func reset() -> void:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	killed = 0
+	_timer = 1.0
+	killed_changed.emit(killed)
+
+
 func _physics_process(delta: float) -> void:
+	if not active:
+		return
 	_timer -= delta
 	if _timer > 0.0:
 		return

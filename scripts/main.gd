@@ -1,4 +1,6 @@
 ## Punkt wejścia: buduje miasto, piecze nawigację, tworzy gracza, kamerę, pogodę i HUD.
+## Prowadzi też stany gry: menu główne (kamera leci nad miastem), rozgrywka (jedno życie,
+## liczą się pokonane Cienie; po śmierci powrót do menu) i pauza.
 ## Flagi testowe (zrzuty ekranu, sztuczne kliknięcia) obsługuje debug_harness.gd.
 extends Node3D
 
@@ -17,6 +19,15 @@ const DebugHarness = preload("res://scripts/debug_harness.gd")
 ## font pikselowy narysowany pod 16 px: ostry tylko w tym rozmiarze i jego wielokrotnościach
 const UI_FONT = preload("res://fonts/Ithaca.ttf")
 const UI_FONT_SIZE := 16
+const Menu = preload("res://scripts/menu.gd")
+const SETTINGS_PATH := "user://settings.cfg"
+
+enum State { MENU, PLAYING, PAUSED }
+
+## przelot kamery w menu: odległość kamery, prędkość lotu (m/s) i czas pełnego okrążenia (s)
+const MENU_CAMERA_DIST := 56.0
+const MENU_FLY_SPEED := 4.0
+const MENU_ORBIT_TIME := 150.0
 
 const CITY_SEED := 7331
 const NPC_COUNT := 28
@@ -38,6 +49,13 @@ var _toast := ""
 var _toast_time := 0.0
 
 var debug: DebugHarness
+var state := State.MENU
+var menu: Menu
+var weather: Weather
+## punkt, za którym kamera leci nad miastem w menu głównym
+var _drone: Node3D
+var _orbit_t := 0.0
+var _game_time := 0.0
 
 
 func _ready() -> void:
@@ -62,6 +80,7 @@ func _ready() -> void:
 	player.add_to_group("walkers")
 	add_child(player)
 	player.connect("avatar_changed", _show_toast)
+	player.save_enabled = not debug.active
 	if debug.weapon >= 0:
 		player.weapon = debug.weapon
 		Figure.set_weapon(player.visual, player.weapon)
@@ -78,6 +97,10 @@ func _ready() -> void:
 	view = PixelView.new()
 	add_child(view)
 
+	_drone = Node3D.new()
+	_drone.position = _orbit_point()
+	add_child(_drone)
+
 	rig = CameraRig.new()
 	rig.view = view
 	rig.target = player
@@ -92,6 +115,8 @@ func _ready() -> void:
 		rig.rotation.y = debug.yaw
 	player.camera = rig.camera
 	rig.attack_clicked.connect(func(point) -> void:
+		if state != State.PLAYING:
+			return
 		if not player.attack_at(point):
 			_show_toast("atak: wybierz miecz (1), pistolet (2) albo strzelbę (3)"))
 	for w: WeaponCombat in player.weapons.values():
@@ -104,7 +129,7 @@ func _ready() -> void:
 		director.max_enemies = 0
 	add_child(director)
 
-	var weather := Weather.new()
+	weather = Weather.new()
 	weather.moon = moon
 	weather.environment = env
 	weather.follow = player
@@ -113,11 +138,181 @@ func _ready() -> void:
 	_setup_hud()
 	player.connect("health_changed", _on_health_changed)
 	player.connect("died", func() -> void: _show_toast("Cienie cię dopadły…"))
-	player.connect("respawned", func() -> void: _show_toast("wracasz na ulicę"))
+	player.connect("death_finished", func() -> void: _enter_menu(director.killed))
+
+	_setup_menu()
+	_load_video_settings()
 
 	debug.player = player
 	debug.director = director
 	add_child(debug)
+
+	if debug.skip_menu:
+		_start_game()
+	else:
+		_enter_menu()
+		# przy starcie gry lot zaczyna się od razu na okrążeniu
+		_drone.global_position = _orbit_point()
+		rig.snap()
+		rig.distance = MENU_CAMERA_DIST
+
+
+func _setup_menu() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	menu = Menu.new()
+	menu.option_text = _option_text
+	menu.option_swatch = _option_swatch
+	layer.add_child(menu)
+	menu.start_requested.connect(_start_game)
+	menu.resume_requested.connect(_resume)
+	menu.menu_requested.connect(_enter_menu)
+	menu.quit_requested.connect(func() -> void: get_tree().quit())
+	menu.option_changed.connect(_on_option_changed)
+
+
+## Menu główne: gracza i Cieni nie ma, kamera leci powoli nad miastem.
+## `score` to wynik zakończonej rozgrywki (-1 = nie pokazuj).
+func _enter_menu(score := -1) -> void:
+	_unfreeze()
+	state = State.MENU
+	director.active = false
+	director.reset()
+	# lot zaczyna się tam, gdzie była kamera, i łagodnie przechodzi na okrążenie
+	_drone.global_position = rig.global_position
+	player.set_active(false)
+	rig.target = _drone
+	rig.dynamic_zoom = false
+	rig.distance_target = MENU_CAMERA_DIST
+	weather.follow = _drone
+	_set_hud_visible(false)
+	vignette.color.a = 0.0
+	menu.last_score = score
+	menu.open(Menu.Screen.MAIN)
+
+
+## Nowa rozgrywka: jedno życie, licznik pokonanych Cieni od zera.
+func _start_game() -> void:
+	_unfreeze()
+	state = State.PLAYING
+	menu.close()
+	director.reset()
+	director.active = true
+	player.set_active(true)
+	player.respawn()
+	rig.target = player
+	rig.snap()
+	if debug.dist > 0.0:
+		rig.distance = debug.dist
+		rig.distance_target = debug.dist
+	else:
+		rig.dynamic_zoom = true
+		rig.distance = CameraRig.TRAVEL_DIST
+		rig.distance_target = CameraRig.TRAVEL_DIST
+	weather.follow = player
+	_set_hud_visible(not debug.clean)
+	_toast_time = 0.0
+
+
+func _pause() -> void:
+	state = State.PAUSED
+	get_tree().paused = true
+	# zerowa skala czasu zatrzymuje też deszcz, dym i animacje w shaderach;
+	# _resume przywraca ją do 1, więc przerwany hitstop nie zostaje zamrożony
+	_hitstop_until = 0
+	Engine.time_scale = 0.0
+	_set_particles_frozen(true)
+	menu.open(Menu.Screen.PAUSE)
+
+
+## Cofa wszystko, co zatrzymała pauza. Każde wyjście z pauzy (wznowienie, powrót do menu,
+## nowa gra) musi przez to przejść, inaczej deszcz zostaje zamrożony.
+func _unfreeze() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	_set_particles_frozen(false)
+
+
+func _resume() -> void:
+	_unfreeze()
+	state = State.PLAYING
+	menu.close()
+
+
+## Cząsteczki (deszcz, rozbryzgi, para, dym Cieni) symuluje serwer renderowania, więc
+## wstrzymanie drzewa ich nie zatrzymuje; na czas pauzy dostają zerową prędkość.
+func _set_particles_frozen(frozen: bool) -> void:
+	for p: GPUParticles3D in find_children("*", "GPUParticles3D", true, false):
+		if frozen:
+			p.set_meta("speed_before_pause", p.speed_scale)
+			p.speed_scale = 0.0
+		elif p.has_meta("speed_before_pause"):
+			p.speed_scale = p.get_meta("speed_before_pause")
+		# bez tego zatrzymane krople drgają między dwoma ostatnimi krokami symulacji
+		p.interpolate = not frozen
+
+
+func _set_hud_visible(on: bool) -> void:
+	hud.visible = on
+	weapon_hud.visible = on
+	if not on:
+		help.visible = false
+
+
+## Punkt na okrążeniu nad miastem dla bieżącej chwili lotu.
+func _orbit_point() -> Vector3:
+	var bounds := city.walk_bounds()
+	var c := bounds.get_center()
+	var a := TAU * _orbit_t / MENU_ORBIT_TIME
+	return Vector3(c.x + cos(a) * bounds.size.x * 0.3, 0.0, c.z + sin(a) * bounds.size.z * 0.3)
+
+
+func _option_text(id: String) -> String:
+	match id:
+		"fog":
+			return "wł." if env.volumetric_fog_enabled else "wył."
+		"palette":
+			return "wł." if view.palette_enabled else "wył."
+		"umbrella":
+			return Player.UMBRELLA_COLORS[player.umbrella_index].name
+	return ""
+
+
+func _option_swatch(id: String):
+	if id == "umbrella":
+		return Player.UMBRELLA_COLORS[player.umbrella_index].color
+	return null
+
+
+func _on_option_changed(id: String) -> void:
+	match id:
+		"fog":
+			env.volumetric_fog_enabled = not env.volumetric_fog_enabled
+		"palette":
+			view.palette_enabled = not view.palette_enabled
+		"umbrella":
+			player.cycle_umbrella_color()
+	_save_video_settings()
+	menu.queue_redraw()
+
+
+func _load_video_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	env.volumetric_fog_enabled = bool(cfg.get_value("video", "fog", env.volumetric_fog_enabled))
+	view.palette_enabled = bool(cfg.get_value("video", "palette", view.palette_enabled))
+
+
+func _save_video_settings() -> void:
+	if debug.active:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("video", "fog", env.volumetric_fog_enabled)
+	cfg.set_value("video", "palette", view.palette_enabled)
+	cfg.save(SETTINGS_PATH)
 
 
 func _add_key(action: String, keys: Array) -> void:
@@ -230,7 +425,8 @@ func _setup_hud() -> void:
 	help.add_theme_font_override("font", UI_FONT)
 	help.add_theme_font_size_override("font_size", UI_FONT_SIZE)
 	help.add_theme_constant_override("line_spacing", -3)
-	help.text = "WASD / strzałki – ruch\nShift – bieg (zużywa staminę)\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
+	help.text = "WASD / strzałki – ruch\nShift – bieg (zużywa staminę)\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – pauza"
+	help.visible = false
 	layer.add_child(help)
 
 	# zegarek z bronią, życie i stamina (lewy dolny róg) oraz celownik przed graczem
@@ -239,10 +435,6 @@ func _setup_hud() -> void:
 	weapon_hud.rig = rig
 	weapon_hud.view = view
 	layer.add_child(weapon_hud)
-	if debug.clean:
-		hud.visible = false
-		help.visible = false
-		weapon_hud.visible = false
 
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -278,6 +470,17 @@ func _show_toast(msg: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("fullscreen"):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	# reszta sterowania działa tylko w trakcie rozgrywki (menu obsługuje się samo)
+	if state != State.PLAYING:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if player.alive:
+			_pause()
+		return
 	# kółko myszy zmienia broń
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -292,7 +495,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_help"):
 		help.visible = not help.visible
 	elif event.is_action_pressed("toggle_fog"):
-		env.volumetric_fog_enabled = not env.volumetric_fog_enabled
+		_on_option_changed("fog")
 	elif event.is_action_pressed("skill"):
 		var point = rig.mouse_to_ground(get_viewport().get_mouse_position())
 		var w := player.current_weapon()
@@ -309,19 +512,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("weapon_3"):
 		player.select_weapon(Figure.Weapon.SHOTGUN)
 	elif event.is_action_pressed("toggle_palette"):
-		view.palette_enabled = not view.palette_enabled
-	elif event.is_action_pressed("fullscreen"):
-		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		get_tree().quit()
+		_on_option_changed("palette")
 
 
 func _process(delta: float) -> void:
 	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= _hitstop_until:
 		Engine.time_scale = 1.0
+	# własny zegar dla shaderów (zmarszczki na kałużach, migotanie okien): stoi w pauzie
+	_game_time += delta
+	RenderingServer.global_shader_parameter_set("game_time", _game_time)
+	if state == State.MENU:
+		# punkt lotu goni okrążenie ze stałą, niewielką prędkością, więc kamera nigdy nie skacze
+		_orbit_t += delta
+		_drone.global_position = _drone.global_position.move_toward(_orbit_point(), MENU_FLY_SPEED * delta)
+		# bez gracza budynki nie mają czego odsłaniać: punkt wycięcia ląduje nad kamerą
+		RenderingServer.global_shader_parameter_set("player_position", rig.camera.global_position + Vector3(0, 50.0, 0))
+		return
 	RenderingServer.global_shader_parameter_set("player_position", player.global_position + Vector3(0, 1.0, 0))
 	_toast_time -= delta
-	hud.text = "FPS %d   ·   pokonane Cienie: %d" % [Engine.get_frames_per_second(), director.killed]
+	hud.text = "Pokonane Cienie: %d" % director.killed
+	# licznik klatek tylko razem z pomocą
+	if help.visible:
+		hud.text = "FPS %d   ·   " % Engine.get_frames_per_second() + hud.text
 	if _toast_time > 0.0:
 		hud.text += "   ·   " + _toast
