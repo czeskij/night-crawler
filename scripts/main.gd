@@ -82,6 +82,7 @@ func _ready() -> void:
 	if has_meta("dist"):
 		rig.distance = get_meta("dist")
 		rig.distance_target = get_meta("dist")
+		rig.dynamic_zoom = false
 	if has_meta("yaw"):
 		rig.yaw_target = get_meta("yaw")
 		rig.rotation.y = get_meta("yaw")
@@ -165,10 +166,6 @@ func _setup_input() -> void:
 	_add_key("move_left", [KEY_A, KEY_LEFT])
 	_add_key("move_right", [KEY_D, KEY_RIGHT])
 	_add_key("run", [KEY_SHIFT])
-	_add_key("rotate_left", [KEY_Q])
-	_add_key("rotate_right", [KEY_E])
-	_add_key("zoom_in", [KEY_EQUAL, KEY_KP_ADD])
-	_add_key("zoom_out", [KEY_MINUS, KEY_KP_SUBTRACT])
 	_add_key("flashlight", [KEY_F])
 	_add_key("toggle_help", [KEY_H, KEY_F1])
 	_add_key("toggle_fog", [KEY_V])
@@ -261,7 +258,7 @@ func _setup_hud() -> void:
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	help.add_theme_font_size_override("font_size", 10)
 	help.add_theme_constant_override("line_spacing", -2)
-	help.text = "WASD / strzałki – ruch\nShift – bieg (zużywa staminę)\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nQ / E – obrót kamery\nCtrl+kółko lub −/= – przybliżenie\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
+	help.text = "WASD / strzałki – ruch\nShift – bieg (zużywa staminę)\n\nLPM – miecz: cięcie (combo 3 cięć)\n         pistolet: strzał\n         strzelba: 7 śrucin (0,4 s)\nSpacja – Wir (miecz, odnowienie 2,5 s)\nKółko / 1 / 2 / 3 – zmiana broni\n\nF – latarka\nU – kolor parasola\nV – mgła wolumetryczna\nP – paleta kolorów\nF11 – pełny ekran\nH / F1 – ukryj pomoc\nEsc – wyjście"
 	layer.add_child(help)
 
 	# zegarek z bronią, życie i stamina (lewy dolny róg) oraz celownik przed graczem
@@ -309,8 +306,8 @@ func _show_toast(msg: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# kółko myszy zmienia broń (z Ctrl przybliża, to obsługuje kamera)
-	if event is InputEventMouseButton and event.pressed and not event.ctrl_pressed \
+	# kółko myszy zmienia broń
+	if event is InputEventMouseButton and event.pressed \
 			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		# touchpad sypie zdarzeniami, więc najwyżej jedna zmiana na 150 ms
 		var now := Time.get_ticks_msec()
