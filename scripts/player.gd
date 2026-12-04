@@ -1,5 +1,6 @@
 ## Postać gracza: ruch WASD względem kamery (NavigationAgent3D zostaje dla trybu testowego --walk).
-## Postać w płaszczu z kapturem, twarz zawsze ukryta pod parasolem; w lewej ręce broń.
+## Postać jak z plakatu: czarny płaszcz z postawionym kołnierzem, fedora, twarz w cieniu
+## ze świecącymi oczami, parasol nad głową; w lewej ręce broń.
 ## Kolor parasola (jedyna personalizacja) i wybrana broń zapisują się w user://settings.cfg.
 extends CharacterBody3D
 
@@ -72,7 +73,7 @@ func _ready() -> void:
 	add_child(shape)
 
 	_load_settings()
-	visual = Figure.build(Color(0.16, 0.15, 0.17), UMBRELLA_COLORS[umbrella_index][1], false, true)
+	visual = Figure.build(Color(0.1, 0.1, 0.13), UMBRELLA_COLORS[umbrella_index][1], false, false, true)
 	add_child(visual)
 	Figure.set_weapon(visual, weapon)
 	footsteps = Footsteps.new()

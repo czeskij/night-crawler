@@ -114,7 +114,7 @@ func update(delta: float) -> void:
 
 
 func _weapon() -> Node3D:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Weapon") as Node3D
+	var holder := figure.get_node("Body/Chest/ArmL/End/Elbow/Hand/Weapon") as Node3D
 	if holder.get_child_count() == 0:
 		return null
 	return holder.get_child(holder.get_child_count() - 1) as Node3D

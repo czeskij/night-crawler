@@ -198,7 +198,7 @@ func update(delta: float) -> void:
 	var chest := body.get_node("Chest") as Node3D
 	var pelvis := body.get_node("Pelvis") as Node3D
 	var arm := chest.get_node("ArmL") as Node3D
-	var holder := arm.get_node("End/Weapon") as Node3D
+	var holder := arm.get_node("End/Elbow/Hand/Weapon") as Node3D
 	var leg_l := pelvis.get_node("LegL") as Node3D
 	var leg_r := pelvis.get_node("LegR") as Node3D
 	# poza chodu z tej klatki — od niej mieszamy
@@ -303,6 +303,9 @@ func _apply(body: Node3D, chest: Node3D, arm: Node3D, holder: Node3D, leg_l: Nod
 		loco: Array, pose: Array, w: float, stance := true) -> void:
 	var arm_loco: Vector3 = loco[0]
 	arm.rotation = arm_loco.lerp(Vector3(pose[0], pose[1], pose[2]), w)
+	# cięcia są z wyprostowanej ręki
+	var elbow := arm.get_node("End/Elbow") as Node3D
+	elbow.rotation.x = lerpf(elbow.rotation.x, 0.0, w)
 	chest.rotation.y = lerpf(loco[1], pose[3], w)
 	body.rotation.x = lerpf(loco[2], pose[4], w)
 	# ostrze w przedłużeniu ręki

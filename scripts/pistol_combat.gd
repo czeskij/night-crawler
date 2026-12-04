@@ -199,7 +199,7 @@ func _apply_pose() -> void:
 	var chest := body.get_node("Chest") as Node3D
 	var pelvis := body.get_node("Pelvis") as Node3D
 	var arm := chest.get_node("ArmL") as Node3D
-	var holder := arm.get_node("End/Weapon") as Node3D
+	var holder := arm.get_node("End/Elbow/Hand/Weapon") as Node3D
 	var w := _weight
 	var r := _recoil * recoil_scale
 	# bokiem do celu: lewy bark do przodu, ręka wyprostowana na wprost
@@ -207,6 +207,8 @@ func _apply_pose() -> void:
 	chest.rotation.y = lerpf(chest.rotation.y, chest_y, w)
 	var aim := Vector3(PI / 2.0 + r * 0.5, -chest_y - 0.06, 0.0)
 	arm.rotation = arm.rotation.lerp(aim, w)
+	var elbow := arm.get_node("End/Elbow") as Node3D
+	elbow.rotation.x = lerpf(elbow.rotation.x, 0.0, w)
 	# lufa w przedłużeniu ręki, odrzut zadziera ją dodatkowo
 	holder.rotation.x = lerpf(0.0, -PI / 2.0 - weapon_rest_x - r * 0.35, w)
 	body.rotation.x = lerpf(body.rotation.x, 0.03 + r * 0.07, w)
@@ -218,7 +220,7 @@ func _apply_pose() -> void:
 
 
 func _shoot() -> void:
-	var holder := figure.get_node("Body/Chest/ArmL/End/Weapon") as Node3D
+	var holder := figure.get_node("Body/Chest/ArmL/End/Elbow/Hand/Weapon") as Node3D
 	if holder.get_child_count() == 0:
 		return
 	var weapon := holder.get_child(holder.get_child_count() - 1) as Node3D
