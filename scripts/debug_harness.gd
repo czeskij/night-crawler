@@ -8,10 +8,17 @@
 ##   --enemy-near=N                  N Cieni od razu obok gracza, w pościgu
 ##   --weapon=K --dist=M --yaw=°     broń, stała odległość i kąt kamery
 ##   --clean --no-enemies --stats    bez HUD-u, bez Cieni, statystyki co 5 s
+##   --menu                          zostaje w menu głównym (inne flagi od razu startują grę)
+##   --press=40:esc,60:down,70:enter sztuczne naciśnięcia klawiszy w podanych klatkach
+##                                   (esc, enter, up, down, left, right, w, s, h)
+##   --click=50:120,290              sztuczne kliknięcie lewym przyciskiem (piksele okna)
 extends Node
 
 const Player = preload("res://scripts/player.gd")
 const Enemy = preload("res://scripts/enemy.gd")
+
+const KEYS := {"esc": KEY_ESCAPE, "enter": KEY_ENTER, "up": KEY_UP, "down": KEY_DOWN,
+	"left": KEY_LEFT, "right": KEY_RIGHT, "w": KEY_W, "s": KEY_S, "h": KEY_H, "v": KEY_V, "p": KEY_P}
 
 var shot_path := ""
 var shot_frames := 0
@@ -32,6 +39,15 @@ var weapon := -1
 var has_walk := false
 var walk_to := Vector3.ZERO
 
+## zostać w menu głównym zamiast od razu zaczynać rozgrywkę
+var menu := false
+## sztuczne wejście: klatka -> lista zdarzeń do wstrzyknięcia
+var _inputs := {}
+## podano jakąkolwiek flagę testową (wtedy gra nie zapisuje ustawień)
+var active := false
+## jakakolwiek flaga testowa poza --menu pomija menu główne
+var skip_menu := false
+
 var player: Player
 var director: Node3D  # enemy_director.gd
 
@@ -39,6 +55,8 @@ var _frame := 0
 
 
 func _init() -> void:
+	# zrzuty i sztuczne kliknięcia mają działać także przy wstrzymanej grze
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			shot_path = a.substr(7)
@@ -57,6 +75,25 @@ func _init() -> void:
 			combo = a.substr(8).split(",")
 		elif a.begins_with("--enemy-near="):
 			enemy_near = int(a.substr(13))
+		elif a == "--menu":
+			menu = true
+		elif a.begins_with("--press="):
+			for item in a.substr(8).split(","):
+				var kv := item.split(":")
+				var ev := InputEventKey.new()
+				ev.keycode = KEYS[kv[1]]
+				ev.physical_keycode = ev.keycode
+				ev.pressed = true
+				_queue_input(int(kv[0]), ev)
+		elif a.begins_with("--click="):
+			var kv := a.substr(8).split(":")
+			var xy := kv[1].split(",")
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = true
+			ev.position = Vector2(float(xy[0]), float(xy[1]))
+			ev.global_position = ev.position
+			_queue_input(int(kv[0]), ev)
 		elif a == "--stats":
 			stats = true
 		elif a == "--clean":
@@ -71,6 +108,14 @@ func _init() -> void:
 			var parts := a.substr(7).split(",")
 			has_walk = true
 			walk_to = Vector3(float(parts[0]), 0, float(parts[1]))
+	active = OS.get_cmdline_user_args().size() > 0
+	skip_menu = active and not menu
+
+
+func _queue_input(frame: int, ev: InputEvent) -> void:
+	if not _inputs.has(frame):
+		_inputs[frame] = []
+	_inputs[frame].append(ev)
 
 
 func _process(_delta: float) -> void:
@@ -81,6 +126,8 @@ func _process(_delta: float) -> void:
 			Input.action_press("run")
 	if stats and _frame % 500 == 0:
 		_print_stats()
+	for ev: InputEvent in _inputs.get(_frame, []):
+		Input.parse_input_event(ev)
 	if _frame == 20:
 		for i in enemy_near:
 			var ang := TAU * i / float(enemy_near)

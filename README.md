@@ -38,11 +38,18 @@ do nocnej palety z ditheringiem (`shaders/palette.gdshader`, klawisz **P**).
 | U | kolor parasola (zapisywany) |
 | V | mgła wolumetryczna wł./wył. |
 | P | ograniczona paleta kolorów wł./wył. |
-| H / F1 | pomoc |
+| H / F1 | pomoc ze sterowaniem i licznik klatek (domyślnie ukryte) |
 | F11 | pełny ekran |
-| Esc | wyjście |
+| Esc | pauza (w menu: powrót) |
+| W / S, Enter, mysz | poruszanie się po menu |
 
 ## Co jest w środku
+
+- **Menu i przebieg gry** (`scripts/menu.gd`, stany w `scripts/main.gd`): menu główne (Start, Opcje, Wyjdź)
+  na tle kamery lecącej powoli nad miastem. Rozgrywka to jedno życie i licznik pokonanych Cieni; po śmierci
+  gra wraca do menu i pokazuje wynik. Esc wstrzymuje grę razem z deszczem i animacjami w shaderach
+  (Wznów, Opcje, Wyjdź do menu głównego). Opcje: mgła wolumetryczna, paleta kolorów i kolor parasola,
+  zapisywane w `user://settings.cfg`.
 
 - **Kamera** (`scripts/camera_rig.gd`): perspektywa o wąskim kącie widzenia pod kątem 50°.
   Wygląda prawie jak rzut izometryczny, ale dobrze współpracuje z odbiciami i mgłą.

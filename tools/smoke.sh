@@ -24,4 +24,16 @@ for weapon in 1 2 3; do
 		echo "OK: broń $weapon"
 	fi
 done
+# menu główne: opcje, powrót, start; potem pauza, opcje z pauzy i wyjście do menu
+for flags in "--menu --press=40:down,50:enter,60:enter,70:s,80:enter,90:esc,100:up,110:enter,150:esc,170:enter" \
+		"--weapon=1 --enemy-near=2 --press=40:esc,60:down,70:enter,80:esc,90:down,95:down,110:enter"; do
+	# shellcheck disable=SC2086
+	log="$("$GODOT" --headless --path . --quit-after 300 -- $flags 2>&1)"
+	if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" -A2 <<<"$log"; then
+		echo "BŁĄD: skrypty zgłosiły błędy (menu: $flags)"
+		status=1
+	else
+		echo "OK: menu ($flags)"
+	fi
+done
 exit $status

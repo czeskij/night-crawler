@@ -1,6 +1,9 @@
 // Mokra nawierzchnia: kałuże z szumu, kręgi od kropli deszczu, opcjonalne płyty chodnika.
 shader_type spatial;
 
+// czas gry ustawiany przez main.gd; stoi w pauzie (wbudowany TIME biegnie dalej)
+global uniform float game_time;
+
 uniform vec3 base_color : source_color = vec3(0.05, 0.05, 0.055);
 uniform sampler2D puddle_noise : repeat_enable, filter_linear_mipmap;
 uniform float puddle_scale = 0.025;
@@ -57,7 +60,7 @@ void fragment() {
 	// jedna ewaluacja kręgów; nachylenie z pochodnych ekranowych (render jest
 	// w niskiej rozdzielczości, więc i tak widać je jako pojedyncze piksele)
 	vec2 ruv = p * 1.8;
-	float h0 = ripples(ruv, TIME * 1.3);
+	float h0 = ripples(ruv, game_time * 1.3);
 	vec2 dpx = dFdx(ruv), dpy = dFdy(ruv);
 	vec2 dh = vec2(dFdx(h0), dFdy(h0));
 	float det = dpx.x * dpy.y - dpx.y * dpy.x;

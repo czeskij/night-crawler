@@ -4,6 +4,8 @@
 shader_type spatial;
 
 global uniform vec3 player_position;
+// czas gry ustawiany przez main.gd; stoi w pauzie (wbudowany TIME biegnie dalej)
+global uniform float game_time;
 
 uniform float cutaway_radius = 4.5;
 uniform vec2 window_spacing = vec2(2.6, 3.3);
@@ -134,7 +136,7 @@ void fragment() {
 					} else if (hc < 0.85) {
 						c = vec3(0.8, 0.88, 1.0);          // świetlówki
 					} else {
-						float flick = 0.6 + 0.4 * sin(TIME * (5.0 + hc * 9.0) + h * 40.0) * sin(TIME * 1.7 + hc * 10.0);
+						float flick = 0.6 + 0.4 * sin(game_time * (5.0 + hc * 9.0) + h * 40.0) * sin(game_time * 1.7 + hc * 10.0);
 						c = vec3(0.35, 0.55, 1.0) * flick; // telewizor
 					}
 					float curtain = 0.35 + 0.65 * hash12(vec2(h * 91.0, seed));
